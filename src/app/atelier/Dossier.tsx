@@ -1,7 +1,7 @@
 import type { Cas, Piece } from '@/lib/atelier/cas';
 import { nb } from './texte';
 
-const ICONES: Record<Piece['type'], string> = { courriel: 'ic-mail', messages: 'ic-tel', vocal: 'ic-micro', carnet: 'ic-stylo', postit: 'ic-ampoule' };
+const ICONES: Record<Piece['type'], string> = { courriel: 'ic-mail', messages: 'ic-tel', vocal: 'ic-micro', carnet: 'ic-stylo', postit: 'ic-ampoule', labo: 'ic-loupe' };
 
 function Corps({ p }: { p: Piece }) {
   switch (p.type) {
@@ -30,6 +30,16 @@ function Corps({ p }: { p: Piece }) {
       );
     case 'carnet':
       return <ul>{p.texte.map((t) => <li key={t}>{nb(t)}</li>)}</ul>;
+    case 'labo':
+      return (
+        <>
+          <p className="at-labo-tete">{nb(p.patient)}</p>
+          <table>
+            <thead><tr><th scope="col">Analyse</th><th scope="col">Résultat</th><th scope="col">Repères</th></tr></thead>
+            <tbody>{p.lignes.map((l) => <tr key={l.nom} className={l.haut ? 'at-haut' : undefined}><th scope="row">{l.nom}</th><td>{nb(l.valeur)}{l.haut && <span className="at-lu"> (élevé)</span>}</td><td>{l.repere}</td></tr>)}</tbody>
+          </table>
+        </>
+      );
     case 'postit':
       return <>{p.texte.map((t) => <p key={t}>{nb(t)}</p>)}</>;
   }

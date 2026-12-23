@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Champ } from '@/lib/atelier/cas';
+import type { Champ as ChampRtcfc } from '@/lib/atelier/cas';
 
 /* Reconnaissance vocale du navigateur : absente des types TypeScript standard. */
 type Reconnaissance = {
@@ -15,6 +15,9 @@ const creerReconnaissance = (): Reconnaissance | null => {
   const C = w.SpeechRecognition || w.webkitSpeechRecognition;
   return C ? new C() : null;
 };
+
+/** Une case de la méthode, ou la zone unique du mode intermédiaire. */
+export type Champ = ChampRtcfc | 'libre';
 
 const MICRO_REFUSE = "Le micro n'est pas autorisé. Acceptez-le dans votre navigateur, ou écrivez votre réponse.";
 

@@ -1,6 +1,6 @@
 import { CHAMPS, type Cas, type Champ, type Demande, type Repere } from './cas';
 
-export type NoteChamp = { note: 0 | 7 | 14 | 20; bravo: string[]; manque: { texte: string; source?: string }[]; conseil?: string };
+export type NoteChamp = { note: 0 | 7 | 14 | 20; bravo: string[]; manque: { texte: string; source?: string }[]; conseil?: string; plafond?: boolean };
 export type Correction = {
   total: number;
   valide: boolean;
@@ -30,7 +30,7 @@ export function normaliser(t: string): string {
 const mots = (t: string) => normaliser(t).split(' ').filter((m) => /^[a-z]{2,}$/.test(m));
 
 function textesDuDossier(cas: Cas): string[] {
-  return cas.pieces.flatMap((p) => (p.type === 'messages' ? p.bulles.map((b) => b.texte) : p.texte));
+  return cas.pieces.flatMap((p) => (p.type === 'messages' ? p.bulles.map((b) => b.texte) : p.type === 'labo' ? [] : p.texte));
 }
 
 /** Vrai si la réponse reprend au moins `n` mots d'affilée d'une pièce du dossier. */
@@ -57,9 +57,11 @@ export function corriger(cas: Cas, demande: Demande): Correction {
     const absents = g.reperes.filter((r) => !r.motif.test(texte));
     let note: NoteChamp['note'] = texte.length < 3 ? 0 : trouves.length >= g.plein ? 20 : trouves.length >= g.moyen ? 14 : 7;
     let conseil: string | undefined;
+    let plafond: boolean | undefined;
 
     if (note === 20 && estRecopie(demande[id], cas)) {
       note = 14;
+      plafond = true;
       conseil = "Vous avez recopié une phrase du dossier. Reformulez : l'IA suit mieux une consigne écrite pour elle.";
     } else if (note > 0 && note < 20) {
       const ailleurs = CHAMPS.find((c) => c.id !== id && absents.some((r) => estSpecifique(r) && r.motif.test(norme[c.id])));
@@ -70,6 +72,7 @@ export function corriger(cas: Cas, demande: Demande): Correction {
       bravo: trouves.map((r) => r.ok),
       manque: note === 20 ? [] : absents.map((r) => ({ texte: r.manque, source: r.source })),
       conseil,
+      plafond,
     };
   }
 
@@ -95,4 +98,56 @@ export function totaliser(c: Correction): Correction {
 /** La demande assemblée, avec les dièses vus dans la séquence précédente. */
 export function assembler(d: Demande): string {
   return CHAMPS.map((c) => `# ${c.nom}\n${d[c.id].trim()}`).join('\n\n');
+}
+
+/* Mode intermédiaire : une seule zone de texte, que l'apprenant découpe lui-même avec des dièses. */
+
+const TITRES: [Champ, RegExp, RegExp][] = [
+  ['role', /^(r[oô]le|persona|profil)\b/i, /^(tu es|agis)\b/i],
+  ['tache', /^(t[aâ]ches?|objectif|mission|demande)(?![\wà-ÿ])/i, /^(r[eé]dige|[eé]cris|r[eé]sume|pr[eé]pare|r[eé]ponds|explique)(?![\wà-ÿ])/i],
+  ['contexte', /^(contexte|situation|informations?)\b/i, /^$a/],
+  ['format', /^(format|forme|pr[eé]sentation|support)\b/i, /^$a/],
+  ['contraintes', /^(contraintes?|limites?|r[eè]gles?|consignes?|ton)\b/i, /^$a/],
+];
+
+/** Range le texte sous chaque dièse. `reste` : ce qui n'est sous aucune rubrique reconnue. */
+export function decouper(texte: string): { demande: Demande; sections: Champ[]; reste: string } {
+  const demande: Demande = { role: '', tache: '', contexte: '', format: '', contraintes: '' };
+  const sections: Champ[] = [];
+  let reste = '';
+  let courant: Champ | null = null;
+  for (const ligne of texte.split(/\r?\n/)) {
+    const titre = ligne.match(/^\s*#+\s*(.*)$/)?.[1].replace(/\*/g, '').trim();
+    let contenu = ligne;
+    if (titre !== undefined) {
+      const t = TITRES.find(([, nom, debut]) => nom.test(titre) || debut.test(titre));
+      courant = t?.[0] ?? null;
+      if (t && !sections.includes(t[0])) sections.push(t[0]);
+      contenu = t && t[1].test(titre) ? titre.replace(t[1], '').replace(/^\s*[:.-]\s*/, '') : titre;
+    }
+    if (courant) demande[courant] += `${contenu}\n`;
+    else reste += `${contenu}\n`;
+  }
+  for (const c of CHAMPS) demande[c.id] = demande[c.id].trim();
+  return { demande, sections, reste: reste.trim() };
+}
+
+/** Une rubrique sans dièse est lue dans le reste du texte, mais plafonnée à 14 : sans aucun dièse, pas de validation. */
+export function corrigerLibre(cas: Cas, texte: string): Correction {
+  const { demande, sections, reste } = decouper(texte);
+  const lue = { ...demande };
+  for (const { id } of CHAMPS) if (!sections.includes(id)) lue[id] = reste;
+  const c = corriger(cas, lue);
+  for (const { id, nom } of CHAMPS) {
+    if (sections.includes(id)) continue;
+    const n = c.champs[id];
+    const vide = n.bravo.length === 0;
+    c.champs[id] = {
+      ...n,
+      note: vide ? 0 : n.note === 20 ? 14 : n.note,
+      plafond: true,
+      conseil: vide ? undefined : `Le contenu est là, mais rien ne le sépare du reste. Ouvrez une rubrique avec « # ${nom} ».`,
+    };
+  }
+  return totaliser(c);
 }
