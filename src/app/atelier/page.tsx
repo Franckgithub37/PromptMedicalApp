@@ -4,10 +4,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CAS, CHAMPS, EXEMPLES, type Cas, type Champ, type Demande } from '@/lib/atelier/cas';
 import { assembler, corriger, corrigerLibre, decouper, SEUIL, type Correction } from '@/lib/atelier/corriger';
 import { Dossier } from './Dossier';
+import { Introduction } from './Introduction';
 import { nb } from './texte';
 import { useDictee, type Champ as Cible } from './useDictee';
 
-type Ecran = 'accueil' | 'choix' | 'atelier' | 'resultat';
+type Ecran = 'intro' | 'choix' | 'atelier' | 'resultat';
 type Mode = 'debutant' | 'intermediaire';
 type Suivi = { demande: Demande; texte: string; essais: number; meilleur: number };
 
@@ -18,14 +19,12 @@ const cleSuivi = (cas: string, mode: Mode) => `${cas}:${mode}`;
 const lettre = (i: number) => `/atelier/img/lettre-${i + 1}.webp`;
 
 export default function Atelier() {
-  const [ecran, setEcran] = useState<Ecran>('accueil');
+  const [ecran, setEcran] = useState<Ecran>('intro');
   const [casId, setCasId] = useState(CAS[0].id);
   const [mode, setMode] = useState<Mode>('debutant');
   const [suivis, setSuivis] = useState<Record<string, Suivi>>({});
   const [resultat, setResultat] = useState<Correction | null>(null);
   const [exemples, setExemples] = useState(false);
-  const audio = useRef<HTMLAudioElement>(null);
-  const [parle, setParle] = useState(false);
   const cas = CAS.find((c) => c.id === casId) ?? CAS[0];
   const cle = cleSuivi(cas.id, mode);
   const suivi = suivis[cle] ?? NEUF;
@@ -43,22 +42,13 @@ export default function Atelier() {
   }, []);
 
   const aller = (e: Ecran) => {
-    if (e !== 'choix') audio.current?.pause();
     setEcran(e);
     window.scrollTo({ top: 0 });
   };
-  const consigne = () => {
-    const a = audio.current;
-    if (!a) return;
-    if (a.paused) { a.currentTime = 0; void a.play().catch(() => {}); } else a.pause();
-  };
-
   return (
     <main className={`at-ecran at-ecran-${ecran}`}>
-      <audio ref={audio} src="/atelier/audio/intro.mp3" preload="auto" onPlay={() => setParle(true)} onPause={() => setParle(false)} onEnded={() => setParle(false)} />
-
-      {ecran === 'accueil' && <Accueil commencer={() => { aller('choix'); consigne(); }} voirExemples={() => setExemples(true)} />}
-      {ecran === 'choix' && <Choix suivis={suivis} parle={parle} consigne={consigne} casId={casId} choisir={setCasId} ouvrir={(m) => { setMode(m); setResultat(null); aller('atelier'); }} />}
+      {ecran === 'intro' && <Introduction terminer={() => aller('choix')} />}
+      {ecran === 'choix' && <Choix suivis={suivis} revoir={() => aller('intro')} casId={casId} choisir={setCasId} ouvrir={(m) => { setMode(m); setResultat(null); aller('atelier'); }} />}
       {ecran === 'atelier' && (
         <Etabli
           key={cle} cas={cas} mode={mode} suivi={suivi} modifier={(f) => modifier(cle, f)}
@@ -87,32 +77,8 @@ function Bandeau({ mot, children }: { mot: string; children: string }) {
   return <p className="at-bandeau"><b>{mot}</b><span>{nb(children)}</span></p>;
 }
 
-function Accueil({ commencer, voirExemples }: { commencer: () => void; voirExemples: () => void }) {
-  return (
-    <>
-      <div className="at-accueil">
-        <div>
-          <Titre sous="Un dossier en désordre, cinq lettres pour y voir clair.">À vous de demander</Titre>
-          <p className="at-chapo">{nb("Vous connaissez la méthode. Il reste à l'utiliser sur une vraie situation : trouver les bonnes informations, laisser les autres, et rédiger une demande que l'IA comprendra du premier coup.")}</p>
-          <div className="at-actions">
-            <button className="at-pastille" onClick={commencer}>Commencer</button>
-            <button className="at-lien" onClick={voirExemples}>Revoir des exemples de prompt</button>
-          </div>
-        </div>
-        <img className="at-hero" src="/atelier/img/hero.webp" alt="" width={881} height={815} />
-      </div>
-      <ol className="at-plateau">
-        {CHAMPS.map((c, i) => (
-          <li key={c.id}><img src={lettre(i)} alt="" /><b>{c.nom}</b><span>{nb(c.question)}</span></li>
-        ))}
-      </ol>
-      <Bandeau mot="À RETENIR">{`Votre demande est validée à partir de ${SEUIL} points sur 100. Comptez cinq minutes pour une situation.`}</Bandeau>
-    </>
-  );
-}
-
-function Choix({ suivis, parle, consigne, casId, choisir, ouvrir }: {
-  suivis: Record<string, Suivi>; parle: boolean; consigne: () => void;
+function Choix({ suivis, revoir, casId, choisir, ouvrir }: {
+  suivis: Record<string, Suivi>; revoir: () => void;
   casId: string; choisir: (id: string) => void; ouvrir: (m: Mode) => void;
 }) {
   const niveaux = useRef<HTMLElement>(null);
@@ -129,9 +95,7 @@ function Choix({ suivis, parle, consigne, casId, choisir, ouvrir }: {
     <>
       <div className="at-ligne">
         <Titre sous="Une seule suffit. Les autres sont là si vous en voulez encore.">Choisissez votre situation</Titre>
-        <button className={parle ? 'at-voix at-voix-on' : 'at-voix'} onClick={consigne}>
-          <img src="/atelier/img/ic-micro.webp" alt="" />{parle ? 'Arrêter la consigne' : 'Écouter la consigne'}
-        </button>
+        <button className="at-voix" onClick={revoir}><img src="/atelier/img/ic-micro.webp" alt="" />{nb("Revoir l'introduction")}</button>
       </div>
       <div className="at-arches">
         {CAS.map((c, i) => {
