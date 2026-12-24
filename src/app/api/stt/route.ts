@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { openRouterPret, transcrire } from '@/lib/openrouter';
 
 export const runtime = 'nodejs';
+export const maxDuration = 40;
 
 export async function POST(request: NextRequest) {
   try {
     const apiKey = process.env.MISTRAL_API_KEY || process.env.VOXTRAL_API_KEY;
-    if (!apiKey) {
+    if (!apiKey && !openRouterPret()) {
       return NextResponse.json(
-        { error: 'Clé API Voxtral non configurée.' },
+        { error: 'Clé OpenRouter non configurée.' },
         { status: 500 }
       );
     }
@@ -22,6 +24,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (openRouterPret()) return NextResponse.json({ text: await transcrire(audio) });
+
+    // Sans clé OpenRouter, l'ancienne clé Mistral prend le relais.
     const upstreamFormData = new FormData();
     upstreamFormData.append('model', process.env.VOXTRAL_MODEL || 'voxtral-mini-latest');
     upstreamFormData.append('file', audio, audio.name || 'dictation.webm');

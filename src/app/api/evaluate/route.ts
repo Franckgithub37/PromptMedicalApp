@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { demanderJson, openRouterPret } from '@/lib/openrouter';
+
+export const maxDuration = 40;
 
 const RTCFC_SYSTEM_PROMPT = `Tu es un évaluateur pédagogique bienveillant spécialisé dans la formation au prompting pour des professionnels de santé débutants. Tu évalues la qualité d'un prompt construit selon la méthode RTCFC (Rôle, Tâche, Contexte, Format, Contraintes). L'apprenant vient de découvrir cette méthode. Ton objectif n'est pas de sanctionner, mais de l'aider à progresser.
 
@@ -58,13 +61,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const apiKey = process.env.OPENAI_API_KEY;
-
-    if (!apiKey) {
-      return NextResponse.json(
-        { error: 'Clé API OpenAI non configurée' },
-        { status: 500 }
-      );
+    if (!openRouterPret()) {
+      return NextResponse.json({ error: 'Clé OpenRouter non configurée' }, { status: 500 });
     }
 
     // Build the exercise reference sheet
@@ -108,58 +106,13 @@ ${prompt}
   "suggestions": ["<suggestion 1>", "<suggestion 2>", "<suggestion 3>"]
 }`;
 
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: 'gpt-4o-mini',
-        messages: [
-          {
-            role: 'system',
-            content: RTCFC_SYSTEM_PROMPT
-          },
-          {
-            role: 'user',
-            content: evaluationPrompt
-          }
-        ],
-        temperature: 0.3,
-        max_tokens: 1500,
-      }),
+    const evaluation = await demanderJson({
+      systeme: RTCFC_SYSTEM_PROMPT,
+      message: evaluationPrompt,
+      temperature: 0.3,
+      longueur: 1500,
+      delai: 30000,
     });
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      console.error('OpenAI API Error:', errorData);
-      return NextResponse.json(
-        { error: 'Erreur lors de l\'évaluation' },
-        { status: response.status }
-      );
-    }
-
-    const data = await response.json();
-    const content = data.choices[0]?.message?.content;
-
-    if (!content) {
-      return NextResponse.json(
-        { error: 'Pas de réponse de l\'IA' },
-        { status: 500 }
-      );
-    }
-
-    // Clean the content to extract JSON
-    let cleanContent = content.trim();
-    if (cleanContent.startsWith('```json')) {
-      cleanContent = cleanContent.replace(/```json\n?/g, '').replace(/```\n?/g, '');
-    }
-    if (cleanContent.startsWith('```')) {
-      cleanContent = cleanContent.replace(/```\n?/g, '');
-    }
-
-    const evaluation = JSON.parse(cleanContent);
 
     // Normalize: map RTCFC scores to the legacy format for backward compat
     // while also providing the new RTCFC detail
