@@ -1,20 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { demanderJson, openRouterPret } from '@/lib/openrouter';
 import { CAS, CHAMPS, type Cas, type Demande } from '@/lib/atelier/cas';
 import { corriger, corrigerLibre, totaliser, type Correction, type NoteChamp } from '@/lib/atelier/corriger';
 
 export const runtime = 'nodejs';
-export const maxDuration = 20;
+export const maxDuration = 30;
 
 /** Une phrase de l'IA, bornée et sans tiret long. */
 const phrase = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s*\u2014\s*/g, ' - ').slice(0, max).trim() : '');
 
 const LONGUEUR_MAX = 1500;
-const DELAI_IA = 12000;
+const DELAI_IA = 20000;
 const NIVEAUX = [0, 7, 14, 20] as const;
 
 /** Dit à la page ce qui est branché, pour proposer directement la bonne dictée. */
 export async function GET() {
-  return NextResponse.json({ dictee: Boolean(process.env.MISTRAL_API_KEY || process.env.VOXTRAL_API_KEY) });
+  return NextResponse.json({ dictee: Boolean(openRouterPret() || process.env.MISTRAL_API_KEY || process.env.VOXTRAL_API_KEY) });
 }
 
 export async function POST(request: NextRequest) {
@@ -51,41 +52,22 @@ async function avecIA(cas: Cas, copie: string, base: Correction): Promise<Correc
   }
 }
 
-/** OpenRouter d'abord, OpenAI si seule son ancienne clé est présente. ATELIER_MODEL change de modèle sans toucher au code. */
-function fournisseur() {
-  const modele = process.env.ATELIER_MODEL;
-  if (process.env.OPENROUTER_API_KEY) {
-    return { url: 'https://openrouter.ai/api/v1/chat/completions', cle: process.env.OPENROUTER_API_KEY, modele: modele || 'openai/gpt-4o-mini' };
-  }
-  if (process.env.OPENAI_API_KEY) {
-    return { url: 'https://api.openai.com/v1/chat/completions', cle: process.env.OPENAI_API_KEY, modele: modele || 'gpt-4o-mini' };
-  }
-  return null;
-}
-
 /** L'IA rédige le retour : un avis, une phrase par lettre et, en mode intermédiaire, un conseil sur les dièses.
     Elle repère aussi les bonnes idées formulées autrement et peut relever une lettre d'un niveau, jamais la baisser.
     Les alertes et le plafond de recopie, eux, viennent toujours de la grille. */
 async function completerParIA(cas: Cas, copie: string, base: Correction): Promise<Correction> {
-  const ia = fournisseur();
-  if (!ia) return base;
+  if (!openRouterPret()) return base;
 
   const grille = CHAMPS.map(
     ({ id, nom }) => `${id} (${nom}) : 20 si au moins ${cas.grille[id].plein} éléments, 14 si au moins ${cas.grille[id].moyen}, sinon 7. Éléments : ${cas.grille[id].reperes.map((r) => r.manque).join(' | ')}`
   ).join('\n');
 
-  const reponse = await fetch(ia.url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ia.cle}` },
-    signal: AbortSignal.timeout(DELAI_IA),
-    body: JSON.stringify({
-      model: ia.modele,
-      temperature: 0.2,
-      response_format: { type: 'json_object' },
-      messages: [
-        {
-          role: 'system',
-          content: `Tu corriges un exercice de rédaction de demande à une IA, pour des professionnels débutants. Méthode : Rôle, Tâche, Contexte, Format, Contraintes.
+  const json = await demanderJson({
+    delai: DELAI_IA,
+    temperature: 0.2,
+    longueur: 1200,
+    message: copie,
+    systeme: `Tu corriges un exercice de rédaction de demande à une IA, pour des professionnels débutants. Méthode : Rôle, Tâche, Contexte, Format, Contraintes.
 Situation : ${cas.titre}. ${cas.mission}
 Barème :
 ${grille}
@@ -96,14 +78,7 @@ avis : deux ou trois phrases courtes, ce qui est réussi puis le progrès le plu
 dieses : deux ou trois phrases sur les dièses qui séparent les rubriques. Dis où il en manque ou lesquels sont mal placés dans ce texte, et pourquoi un meilleur découpage aiderait l'IA et l'apprenant. S'ils sont bien placés, félicite sans inventer de défaut. Ne parle jamais de points perdus. Constat déjà établi, à respecter : ${base.dieses}` : ''}${base.alertes.length ? `
 Erreurs déjà signalées à l'apprenant, à ne pas contredire : ${base.alertes.map((a) => a.titre).join(', ')}.` : ''}
 Vouvoie l'apprenant. S'il manque une information, dis dans quelle direction chercher sans la donner. Pas de note chiffrée, pas d'avis médical, pas de tiret long, pas de flatterie.`,
-        },
-        { role: 'user', content: copie },
-      ],
-    }),
   });
-  if (!reponse.ok) throw new Error(`${new URL(ia.url).hostname} ${reponse.status}`);
-
-  const json = JSON.parse((await reponse.json())?.choices?.[0]?.message?.content ?? '{}');
   const avis = phrase(json.avis, 600);
   if (!avis || typeof json.notes !== 'object' || !json.notes) throw new Error('réponse incomplète');
 

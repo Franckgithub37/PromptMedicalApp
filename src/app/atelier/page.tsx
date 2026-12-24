@@ -183,7 +183,7 @@ function Etabli({ mode, retour, corrige, ...p }: Omit<ProprietesDemande, 'attent
     try {
       const r = await fetch('/api/atelier/evaluate', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(libre ? { cas: cas.id, texte: suivi.texte } : { cas: cas.id, demande: suivi.demande }), signal: AbortSignal.timeout(18000),
+        body: JSON.stringify(libre ? { cas: cas.id, texte: suivi.texte } : { cas: cas.id, demande: suivi.demande }), signal: AbortSignal.timeout(26000),
       });
       if (!r.ok) throw new Error(String(r.status));
       c = await r.json();
