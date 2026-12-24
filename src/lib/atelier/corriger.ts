@@ -1,6 +1,6 @@
 import { CHAMPS, type Cas, type Champ, type Demande, type Repere } from './cas';
 
-export type NoteChamp = { note: 0 | 7 | 14 | 20; bravo: string[]; manque: { texte: string; source?: string }[]; conseil?: string; plafond?: boolean };
+export type NoteChamp = { note: 0 | 7 | 14 | 20; bravo: string[]; manque: { texte: string; source?: string }[]; conseil?: string; plafond?: boolean; /** Phrase de l'IA sur ce que l'apprenant a écrit. */ retour?: string };
 export type Correction = {
   total: number;
   valide: boolean;
@@ -8,6 +8,8 @@ export type Correction = {
   alertes: { titre: string; texte: string }[];
   /** Mot de l'IA, absent quand seule la grille intégrée a corrigé. */
   avis?: string;
+  /** Mode intermédiaire : conseil sur les dièses, sans effet sur la note. */
+  dieses?: string;
 };
 
 export const SEUIL = 75;
@@ -45,16 +47,19 @@ export function estRecopie(reponse: string, cas: Cas, n = 8): boolean {
   return false;
 }
 
-/** Correction par repères : même barème que l'exercice d'origine (0, 7, 14 ou 20 par lettre, validation à 75). */
-export function corriger(cas: Cas, demande: Demande): Correction {
+/** Correction par repères : même barème que l'exercice d'origine (0, 7, 14 ou 20 par lettre, validation à 75).
+    `entier` (mode intermédiaire) : le texte complet, où une information du dossier compte même mal rangée. */
+export function corriger(cas: Cas, demande: Demande, entier?: string): Correction {
+  const complet = entier === undefined ? '' : normaliser(entier);
   const norme = Object.fromEntries(CHAMPS.map((c) => [c.id, normaliser(demande[c.id] || '')])) as Demande;
   const champs = {} as Record<Champ, NoteChamp>;
 
   for (const { id } of CHAMPS) {
     const g = cas.grille[id];
     const texte = norme[id];
-    const trouves = g.reperes.filter((r) => r.motif.test(texte));
-    const absents = g.reperes.filter((r) => !r.motif.test(texte));
+    const present = (r: Repere) => r.motif.test(texte) || (estSpecifique(r) && r.motif.test(complet));
+    const trouves = g.reperes.filter(present);
+    const absents = g.reperes.filter((r) => !present(r));
     let note: NoteChamp['note'] = texte.length < 3 ? 0 : trouves.length >= g.plein ? 20 : trouves.length >= g.moyen ? 14 : 7;
     let conseil: string | undefined;
     let plafond: boolean | undefined;
@@ -63,7 +68,7 @@ export function corriger(cas: Cas, demande: Demande): Correction {
       note = 14;
       plafond = true;
       conseil = "Vous avez recopié une phrase du dossier. Reformulez : l'IA suit mieux une consigne écrite pour elle.";
-    } else if (note > 0 && note < 20) {
+    } else if (entier === undefined && note > 0 && note < 20) {
       const ailleurs = CHAMPS.find((c) => c.id !== id && absents.some((r) => estSpecifique(r) && r.motif.test(norme[c.id])));
       if (ailleurs) conseil = `Une partie de la réponse est déjà écrite, mais dans la case ${ailleurs.nom}. Déplacez-la ici.`;
     }
@@ -76,7 +81,7 @@ export function corriger(cas: Cas, demande: Demande): Correction {
     };
   }
 
-  const tout = CHAMPS.map((c) => norme[c.id]).join(' . ');
+  const tout = entier === undefined ? CHAMPS.map((c) => norme[c.id]).join(' . ') : complet;
   const alertes = cas.alertes
     .filter((a) => a.motif.test(tout) && !(a.sauf && a.sauf.test(tout)))
     .map(({ titre, texte }) => ({ titre, texte }));
@@ -121,7 +126,8 @@ export function decouper(texte: string): { demande: Demande; sections: Champ[]; 
     let contenu = ligne;
     if (titre !== undefined) {
       const t = TITRES.find(([, nom, debut]) => nom.test(titre) || debut.test(titre));
-      courant = t?.[0] ?? null;
+      // Un sous-chapitre (« ## Longueur ») reste dans la rubrique ouverte.
+      if (t || !/^\s*##/.test(ligne)) courant = t?.[0] ?? null;
       if (t && !sections.includes(t[0])) sections.push(t[0]);
       contenu = t && t[1].test(titre) ? titre.replace(t[1], '').replace(/^\s*[:.-]\s*/, '') : titre;
     }
@@ -132,22 +138,43 @@ export function decouper(texte: string): { demande: Demande; sections: Champ[]; 
   return { demande, sections, reste: reste.trim() };
 }
 
-/** Une rubrique sans dièse est lue dans le reste du texte, mais plafonnée à 14 : sans aucun dièse, pas de validation. */
+const enListe = (noms: string[]) => (noms.length > 1 ? `${noms.slice(0, -1).join(', ')} et ${noms[noms.length - 1]}` : noms[0]);
+
+/** Note le contenu, où qu'il soit. Les dièses ne font ni monter ni baisser la note : ils donnent lieu à un conseil. */
 export function corrigerLibre(cas: Cas, texte: string): Correction {
-  const { demande, sections, reste } = decouper(texte);
+  const { demande, sections } = decouper(texte);
+  const remplies = CHAMPS.filter(({ id }) => sections.includes(id) && demande[id]);
   const lue = { ...demande };
-  for (const { id } of CHAMPS) if (!sections.includes(id)) lue[id] = reste;
-  const c = corriger(cas, lue);
-  for (const { id, nom } of CHAMPS) {
-    if (sections.includes(id)) continue;
-    const n = c.champs[id];
-    const vide = n.bravo.length === 0;
-    c.champs[id] = {
-      ...n,
-      note: vide ? 0 : n.note === 20 ? 14 : n.note,
-      plafond: true,
-      conseil: vide ? undefined : `Le contenu est là, mais rien ne le sépare du reste. Ouvrez une rubrique avec « # ${nom} ».`,
-    };
+  for (const c of CHAMPS) if (!remplies.includes(c)) lue[c.id] = texte;
+  const c = corriger(cas, lue, texte);
+  const rangee = corriger(cas, demande);
+
+  const malRangees: string[] = [];
+  for (const champ of CHAMPS) {
+    const n = c.champs[champ.id];
+    if (remplies.includes(champ)) {
+      if (n.note > rangee.champs[champ.id].note) malRangees.push(champ.nom);
+      continue;
+    }
+    // Lue dans le texte entier : rien trouvé vaut case vide, et une recopie ne pénalise que le contexte.
+    if (n.bravo.length === 0) c.champs[champ.id] = { ...n, note: 0 };
+    else if (n.plafond && champ.id !== 'contexte') c.champs[champ.id] = { note: 20, bravo: n.bravo, manque: [] };
   }
-  return totaliser(c);
+
+  const absentes = CHAMPS.filter((x) => !sections.includes(x.id)).map((x) => `« # ${x.nom} »`);
+  const conseils: string[] = [];
+  if (absentes.length === 5) {
+    conseils.push("Vous n'avez placé aucun dièse. L'IA peut vous comprendre quand même, mais elle reçoit un seul bloc : à elle de deviner où finit le contexte et où commencent les consignes. Une ligne « # Rôle », une ligne « # Contexte », et chaque partie devient claire. Pour vous aussi, au moment de corriger.");
+  } else if (absentes.length) {
+    conseils.push(
+      absentes.length > 1
+        ? `Il manque ${enListe(absentes)}. Sans ces repères, ces parties se fondent dans le reste, et l'IA peut passer à côté. Ouvrez chacune sur une nouvelle ligne.`
+        : `Il manque ${absentes[0]}. Sans ce repère, cette partie se fond dans le reste, et l'IA peut passer à côté. Ouvrez-la sur une nouvelle ligne.`
+    );
+  }
+  if (malRangees.length) {
+    conseils.push(`Une partie de ce qui concerne ${enListe(malRangees.map((x) => `« ${x} »`))} se trouve sous un autre dièse. Regroupez-la au bon endroit : une seule idée par rubrique.`);
+  }
+  if (!conseils.length) conseils.push("Vos cinq dièses sont en place. L'IA voit où commence chaque partie, et vous pourrez en modifier une sans toucher aux autres.");
+  return { ...totaliser(c), dieses: conseils.join(' ') };
 }

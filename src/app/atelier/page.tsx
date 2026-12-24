@@ -347,6 +347,16 @@ function Discussion({ cas, suivi, modifier, voirExemples, attente, envoyer }: Pr
   );
 }
 
+/** Retour de secours, quand l'IA n'a pas répondu : le point fort, puis le progrès le plus utile. */
+function synthese(c: Correction) {
+  const tri = [...CHAMPS].sort((a, b) => c.champs[b.id].note - c.champs[a.id].note);
+  const [fort, faible] = [tri[0], tri[tri.length - 1]];
+  if (c.alertes.length) return `Avant tout, corrigez ce qui est signalé en orange : ${c.alertes.map((a) => a.titre.toLowerCase()).join(', ')}.`;
+  if (c.champs[faible.id].note === 20) return 'Les cinq parties sont solides : tout ce qui guide l\'IA est là. Relisez une dernière fois, puis essayez votre demande dans votre outil.';
+  if (c.champs[fort.id].note < 14) return `Tout reste à préciser. Commencez par la partie « ${faible.nom} », avec le dossier sous les yeux.`;
+  return `Votre point fort : la partie « ${fort.nom} ». Le progrès le plus utile se trouve dans la partie « ${faible.nom} ».`;
+}
+
 function Resultat({ cas, mode, suivi, c, reprendre, autre }: { cas: Cas; mode: Mode; suivi: Suivi; c: Correction; reprendre: () => void; autre: () => void }) {
   const [monte, setMonte] = useState(false);
   const [modele, setModele] = useState(false);
@@ -389,7 +399,8 @@ function Resultat({ cas, mode, suivi, c, reprendre, autre }: { cas: Cas; mode: M
           <p><b>{a.titre}</b>{nb(a.texte)} {nb('Tant que ce point reste, la demande ne peut pas être validée.')}</p>
         </div>
       ))}
-      {c.avis && <Bandeau mot="L'AVIS DE L'IA">{c.avis}</Bandeau>}
+      <Bandeau mot={c.avis ? "L'AVIS DE L'IA" : 'VOTRE RETOUR'}>{c.avis ?? synthese(c)}</Bandeau>
+      {c.dieses && <Bandeau mot="# VOS DIÈSES">{`${c.dieses} Ce point ne change pas votre note.`}</Bandeau>}
 
       <ul className="at-retours">
         {CHAMPS.map((ch, i) => {
@@ -399,10 +410,10 @@ function Resultat({ cas, mode, suivi, c, reprendre, autre }: { cas: Cas; mode: M
               <img src={lettre(i)} alt="" />
               <div>
                 <h2>{ch.nom} <small>{n.note}/20</small></h2>
-                {n.note === 0 && <p>{libre ? <>Je ne trouve pas de rubrique « # {ch.nom} ». </> : 'La case est vide. '}{nb(cas.indices[ch.id])}</p>}
-                {n.bravo.length > 0 && <p className="at-bien">{nb(n.bravo.join(' '))}</p>}
+                {n.note === 0 && <p>{libre ? nb('Je ne trouve rien pour cette lettre. ') : 'La case est vide. '}{nb(cas.indices[ch.id])}</p>}
+                {n.note > 0 && n.retour ? <p>{nb(n.retour)}</p> : n.bravo.length > 0 && <p className="at-bien">{nb(n.bravo.join(' '))}</p>}
                 {n.conseil && <p className="at-conseil">{nb(n.conseil)}</p>}
-                {n.note > 0 && n.manque.length > 0 && !(n.plafond && !libre) && (
+                {n.note > 0 && n.manque.length > 0 && !n.plafond && (
                   debloque ? (
                     <ul>{n.manque.map((m) => <li key={m.texte}>{nb(m.texte)}{piece(m.source) && <span className="at-ou">{piece(m.source)}</span>}</li>)}</ul>
                   ) : (
