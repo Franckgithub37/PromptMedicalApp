@@ -1,0 +1,85 @@
+/* Instants de la voix off (secondes), relevés mot par mot sur public/atelier/audio/introduction.mp3.
+   Si l'audio change, ces repères sont à relever de nouveau. */
+export const T = {
+  methode: 0.68,
+  cas: 2.37,
+  a: 3.2,
+  vous: 3.37,
+  de: 3.5,
+  demander: 3.63,
+  s2: 5.57,
+  rediger: 6.73,
+  prompt: 7.38,
+  demande: 8.42,
+  envoyez: 8.99,
+  ia: 9.42,
+  comprenne: 10.86,
+  s3: 12.47,
+  quatre: 13.12,
+  reserve: 14.62,
+  reunion: 16.07,
+  courriel: 17.62,
+  clinique: 19.62,
+  choisissez: 22.72,
+  seul: 24.44,
+  s4: 25.94,
+  dossier: 27.35,
+  courriels: 27.96,
+  messages: 28.7,
+  notes: 29.53,
+  desordre: 32.31,
+  rien: 34.07,
+  perime: 35.72,
+  tri: 36.72,
+  s5: 38.37,
+  niveau: 39.87,
+  debutant: 40.39,
+  intermediaire: 41.52,
+  s6: 42.78,
+  guide: 44.03,
+  cases: 45.77,
+  role: 48.5,
+  tache: 49.33,
+  contexte: 50.11,
+  format: 50.98,
+  contraintes: 51.72,
+  ecrivez: 52.85,
+  micro: 54.37,
+  pouce: 56.52,
+  s7: 58.87,
+  plus: 60.17,
+  fenetre: 61.28,
+  discussion: 63.06,
+  redigez: 64.77,
+  dieses: 67.52,
+  s8: 70.18,
+  commencez: 71.6,
+  refaites: 72.38,
+  inter2: 73.42,
+  s9: 74.82,
+  envoie: 76.12,
+  note: 78.42,
+  avis: 79.02,
+  conseil: 79.77,
+  seuil: 81.65,
+  valide: 82.79,
+  dessous: 83.92,
+  ameliorez: 84.65,
+  recommencez: 85.62,
+  s10: 86.97,
+  cinq: 87.64,
+  allez: 89.02,
+  fin: 90.67,
+} as const;
+
+/** Texte de la voix off, pour les lecteurs d'écran. */
+export const TEXTE_VOIX = `Vous connaissez la méthode. Maintenant, passons au cas pratique : à vous de demander.
+Ce qu'on attend de vous ? Rédiger un prompt. C'est la demande que vous envoyez à l'IA, assez claire pour qu'elle comprenne du premier coup.
+Vous allez trouver quatre cas différents. Une réserve qui se vide. Une réunion qui a débordé. Le courriel d'une infirmière en colère. Et un cas clinique : un résultat à annoncer à un patient. Choisissez celui qui vous parle, un seul suffit.
+Chaque cas s'ouvre sur un dossier : des courriels, des messages, des notes. Tout ce qu'il vous faut est dedans, mais dans le désordre. Certaines informations ne servent à rien, et l'une d'elles n'est plus à jour. À vous de faire le tri.
+Ensuite, vous allez choisir votre niveau : débutant, ou intermédiaire.
+En mode débutant, vous êtes guidé. Vous allez devoir remplir cinq cases, une par lettre de la méthode : le rôle, la tâche, le contexte, le format et les contraintes. Vous écrivez avec vos mots, ou vous dictez avec le micro. Et si vous bloquez, un coup de pouce vous met sur la piste.
+En mode intermédiaire, il n'y a plus de cases. Vous êtes devant une fenêtre vide, comme dans une vraie discussion avec l'IA. Vous rédigez toute votre demande vous-même, et c'est vous qui placez les dièses pour séparer chaque partie.
+Vous hésitez ? Commencez en débutant, puis refaites le même cas en intermédiaire.
+Quand votre demande est prête, vous l'envoyez, et l'IA la corrige. Vous recevez une note, un avis, et un conseil pour chaque lettre. À partir de soixante-quinze sur cent, c'est validé. En dessous, vous améliorez, et vous recommencez.
+Comptez cinq minutes par cas. Allez, choisissez votre situation.`;

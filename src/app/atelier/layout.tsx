@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import './atelier.css';
+import './introduction.css';
 
 export const metadata: Metadata = {
   title: 'À vous de demander - Atelier RTCFC',
