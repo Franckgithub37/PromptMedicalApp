@@ -2,7 +2,7 @@
 import { flushSync } from 'react-dom';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CAS, CHAMPS, EXEMPLES, type Cas, type Champ, type Demande } from '@/lib/atelier/cas';
-import { assembler, corriger, corrigerLibre, decouper, SEUIL, type Correction } from '@/lib/atelier/corriger';
+import { assembler, corriger, corrigerLibre, decouper, MALUS, SEUIL, type Correction } from '@/lib/atelier/corriger';
 import { Dossier } from './Dossier';
 import { Introduction } from './Introduction';
 import { nb } from './texte';
@@ -347,7 +347,7 @@ function Resultat({ cas, mode, suivi, c, reprendre, autre }: { cas: Cas; mode: M
 
   return (
     <>
-      <Titre sous={!c.valide ? "Il manque encore de quoi guider l'IA." : c.alertes.length ? "L'IA a de quoi travailler. Lisez aussi ce qui est signalé en orange." : "L'IA a de quoi travailler."}>
+      <Titre sous={!c.valide ? "Il manque encore de quoi guider l'IA." : c.alertes.length ? `L'IA a de quoi travailler, mais ${c.alertes.length > 1 ? 'des alertes vous coûtent' : 'une alerte vous coûte'} des points.` : "L'IA a de quoi travailler."}>
         {c.valide ? 'Demande validée' : c.total >= 50 ? 'Vous y êtes presque' : 'Le dossier a encore des choses à vous dire'}
       </Titre>
 
@@ -356,6 +356,13 @@ function Resultat({ cas, mode, suivi, c, reprendre, autre }: { cas: Cas; mode: M
           <strong>{c.total}</strong><span>sur 100</span>
           <div className="at-jauge" aria-hidden><i style={{ width: monte ? `${c.total}%` : 0 }} /><u style={{ left: `${SEUIL}%` }} /></div>
           <small>Validation à {SEUIL}</small>
+          {c.alertes.length > 0 && (
+            <dl className="at-calcul">
+              <div><dt>Vos cinq lettres</dt><dd>{c.somme}</dd></div>
+              {c.alertes.map((a) => <div key={a.titre}><dt>{a.titre}</dt><dd>- {MALUS}</dd></div>)}
+              <div><dt>Votre note</dt><dd>{c.total}</dd></div>
+            </dl>
+          )}
         </div>
         <ol className="at-colonnes">
           {CHAMPS.map((ch, i) => (
@@ -369,9 +376,10 @@ function Resultat({ cas, mode, suivi, c, reprendre, autre }: { cas: Cas; mode: M
       </div>
 
       {c.alertes.map((a) => (
-        <div key={a.titre} className="at-alerte" role="alert">
+        <div key={a.titre} className={a.sante ? 'at-alerte at-alerte-sante' : 'at-alerte'} role="alert">
           <img src="/atelier/img/ic-alerte.webp" alt="" />
-          <p><b>{a.titre}</b>{nb(a.texte)} {nb("Ce point ne change pas votre note, mais corrigez-le avant d'utiliser votre demande.")}</p>
+          <p>{a.sante && <em>Donnée de santé nominative</em>}<b>{a.titre}</b>{nb(a.texte)}</p>
+          <span className="at-malus">{nb(`- ${MALUS} points`)}</span>
         </div>
       ))}
       <Bandeau mot={c.avis ? "L'AVIS DE L'IA" : 'VOTRE RETOUR'}>{c.avis ?? synthese(c)}</Bandeau>

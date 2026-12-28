@@ -5,7 +5,9 @@ export type Correction = {
   total: number;
   valide: boolean;
   champs: Record<Champ, NoteChamp>;
-  alertes: { titre: string; texte: string }[];
+  /** Somme des cinq lettres, avant le retrait des alertes. */
+  somme: number;
+  alertes: { titre: string; texte: string; sante?: boolean }[];
   /** Mot de l'IA, absent quand seule la grille intégrée a corrigé. */
   avis?: string;
   /** Mode intermédiaire : conseil sur les dièses, sans effet sur la note. */
@@ -13,6 +15,8 @@ export type Correction = {
 };
 
 export const SEUIL = 75;
+/** Points retirés pour chaque alerte. */
+export const MALUS = 5;
 
 export function normaliser(t: string): string {
   return t
@@ -84,18 +88,19 @@ export function corriger(cas: Cas, demande: Demande, entier?: string): Correctio
   const tout = entier === undefined ? CHAMPS.map((c) => norme[c.id]).join(' . ') : complet;
   const alertes = cas.alertes
     .filter((a) => a.motif.test(tout) && !(a.sauf && a.sauf.test(tout)))
-    .map(({ titre, texte }) => ({ titre, texte }));
+    .map(({ titre, texte, sante }) => ({ titre, texte, sante }));
 
-  return totaliser({ total: 0, valide: false, champs, alertes });
+  return totaliser({ total: 0, somme: 0, valide: false, champs, alertes });
 }
 
 /** Seules les informations tirées du dossier peuvent être « mal rangées » : un verbe ou un métier, non. */
 const estSpecifique = (r: Repere) => Boolean(r.source);
 
-/** La note est toujours la somme exacte des cinq lettres. Les alertes conseillent, sans effet sur la note ni la validation. */
+/** Le total est la somme exacte des cinq lettres, moins MALUS par alerte. Rien d'autre ne joue sur la validation. */
 export function totaliser(c: Correction): Correction {
-  const total = CHAMPS.reduce((s, { id }) => s + c.champs[id].note, 0);
-  return { ...c, total, valide: total >= SEUIL };
+  const somme = CHAMPS.reduce((s, { id }) => s + c.champs[id].note, 0);
+  const total = Math.max(0, somme - MALUS * c.alertes.length);
+  return { ...c, somme, total, valide: total >= SEUIL };
 }
 
 /** La demande assemblée, avec les dièses vus dans la séquence précédente. */
@@ -138,12 +143,48 @@ export function decouper(texte: string): { demande: Demande; sections: Champ[]; 
 
 const enListe = (noms: string[]) => (noms.length > 1 ? `${noms.slice(0, -1).join(', ')} et ${noms[noms.length - 1]}` : noms[0]);
 
+const ROLE = /\b(tu (es|seras|sais)|vous etes|agis\w*|en tant que|comporte\w*|joue\w*|mets toi|incarne\w*|dans la peau|(ton|le) role)\b/;
+/** Une limite s'annonce en tête de proposition : « Ton cordial », « sans promesse », « N'invente rien ». */
+const LIMITE = /^(et |mais |surtout |tu |il |avec )*((un |le )?ton|(un )?style|sans|pas|aucune?|evite\w*|ne|n|ni|jamais|uniquement|seulement|reste\w*|sois|garde\w*|respecte\w*|signale\w*|commence\w*|explique\w*|utilise\w*|emploie\w*|adopte\w*|rassur\w*|renvoie\w*|(des )?(mots|termes)|(un )?(langage|vocabulaire))\b/;
+
+/** Dans un texte où cette lettre n'a pas de dièse, ce qui lui revient vraiment. Vide si la lettre est absente :
+    « cadre de santé » dans le contexte n'est pas un rôle, « un courriel » dans la tâche n'est pas un format. */
+function extraire(cas: Cas, id: Champ, texte: string): string {
+  const { reperes } = cas.grille[id];
+  const [verbe, produit] = cas.grille.tache.reperes;
+  const couper = (t: string, signes: RegExp) => t.split(signes).map(normaliser).filter(Boolean);
+  const propositions = couper(texte, /[.!?;,:\n]+/);
+  const trouve = (t: string) => reperes.some((r) => r.motif.test(t));
+  const estLimite = (p: string) => LIMITE.test(p) && cas.grille.contraintes.reperes.some((r) => r.motif.test(p.replace('sans decision', '')));
+  /** La consigne : du verbe, en tête ou après « peux-tu », « je veux que tu », jusqu'à la fin de la proposition. */
+  const consigne = new RegExp(`(?:^(?:(?:et|donc|alors|puis|maintenant|bonjour) )*|\\b(?:tu (?:vas|dois|peux)|peux tu|que tu|merci de|veux|voudrais|faut) (?:\\w+ ){0,2}?)(${verbe.motif.source}.*)$`);
+  const taches = propositions.map((p) => p.match(consigne)?.[1] ?? '').filter((p) => cas.grille.tache.reperes.filter((r) => r.motif.test(p)).length >= 2);
+
+  switch (id) {
+    case 'role': {
+      const metier = new RegExp(`^(une? )?${reperes[0].motif.source}`);
+      return couper(texte, /[.!?;\n]+/).filter((p) => ROLE.test(p) || metier.test(p)).join(' . ');
+    }
+    case 'tache':
+      return taches.join(' . ');
+    case 'contexte':
+      return propositions.some((p) => !estLimite(p) && !ROLE.test(p) && !taches.some((t) => p.endsWith(t)) && trouve(p)) || taches.some(trouve) ? texte : '';
+    case 'format': {
+      // Le document demandé (« une fiche ») ne suffit pas : il faut une forme ou une longueur. Un tableau en est une.
+      const autres = new RegExp(`(?!\\btableau)${produit.motif.source}|\\bmots (simples|clairs|courants|de tous)`, 'g');
+      return propositions.some((p) => !ROLE.test(p) && trouve(p.replace(autres, ' '))) ? texte : '';
+    }
+    case 'contraintes':
+      return propositions.filter(estLimite).join(' . ');
+  }
+}
+
 /** Note le contenu, où qu'il soit. Les dièses ne font ni monter ni baisser la note : ils donnent lieu à un conseil. */
 export function corrigerLibre(cas: Cas, texte: string): Correction {
   const { demande, sections } = decouper(texte);
   const remplies = CHAMPS.filter(({ id }) => sections.includes(id) && demande[id]);
   const lue = { ...demande };
-  for (const c of CHAMPS) if (!remplies.includes(c)) lue[c.id] = texte;
+  for (const c of CHAMPS) if (!remplies.includes(c)) lue[c.id] = extraire(cas, c.id, texte);
   const c = corriger(cas, lue, texte);
   const rangee = corriger(cas, demande);
 
@@ -154,7 +195,7 @@ export function corrigerLibre(cas: Cas, texte: string): Correction {
       if (n.note > rangee.champs[champ.id].note) malRangees.push(champ.nom);
       continue;
     }
-    // Lue dans le texte entier : rien trouvé vaut case vide, et une recopie ne pénalise que le contexte.
+    // Lue hors de sa rubrique : rien trouvé vaut case vide, et une recopie ne pénalise que le contexte.
     if (n.bravo.length === 0) c.champs[champ.id] = { ...n, note: 0 };
     else if (n.plafond && champ.id !== 'contexte') c.champs[champ.id] = { note: 20, bravo: n.bravo, manque: [] };
   }
