@@ -38,7 +38,11 @@ export type Cas = {
   verbe: string;
   titre: string;
   resume: string;
-  mission: string;
+  situation: string;
+  /** Ce que l'apprenant doit obtenir, affiché en grand au-dessus du dossier. */
+  objectif: string;
+  /** Ce que l'IA écrira : « Rédigez le prompt qui demande à l'IA d'écrire ... » */
+  production: string;
   pieces: Piece[];
   indices: Record<Champ, string>;
   grille: Record<Champ, Grille>;
@@ -57,7 +61,9 @@ export const CAS: Cas[] = [
     verbe: 'Prévenir',
     titre: 'La réserve se vide',
     resume: 'Informer toute une équipe de soins, sans la noyer.',
-    mission: "Le matériel de soins ne sera plus livré tous les jours. C'est à vous de prévenir l'équipe, et l'IA va vous aider à écrire le message.",
+    situation: "Le matériel de soins ne sera plus livré tous les jours.",
+    objectif: "Prévenir toute l'équipe de soins.",
+    production: 'ce message',
     pieces: [
       {
         id: 'p1', type: 'courriel', titre: 'Le courriel', de: 'Service logistique', objet: 'Inventaire du magasin',
@@ -154,7 +160,9 @@ export const CAS: Cas[] = [
     verbe: 'Résumer',
     titre: 'La réunion a débordé',
     resume: "Tirer l'essentiel d'une heure de réunion de service.",
-    mission: "La réunion de service est partie dans tous les sens. Vos notes aussi. Il faut en sortir un document que chacun lira jusqu'au bout.",
+    situation: "La réunion de service est partie dans tous les sens, et vos notes aussi.",
+    objectif: "Obtenir un document que chacun lira jusqu'au bout.",
+    production: 'ce document',
     pieces: [
       {
         id: 'r1', type: 'carnet', titre: 'Vos notes',
@@ -257,7 +265,9 @@ export const CAS: Cas[] = [
     verbe: 'Répondre',
     titre: "Le courriel de l'infirmière en colère",
     resume: 'Répondre avec tact, sans promettre la lune.',
-    mission: "Une infirmière a encore perdu un jour de repos, et elle vous l'écrit. Vous êtes responsable du service. Il faut lui répondre aujourd'hui, sans dire n'importe quoi.",
+    situation: "Vous êtes responsable du service. Une infirmière a encore perdu un jour de repos, et elle vous l'écrit.",
+    objectif: "Lui répondre aujourd'hui, sans dire n'importe quoi.",
+    production: 'cette réponse',
     pieces: [
       {
         id: 'c1', type: 'courriel', titre: 'Le courriel reçu', de: 'Sandrine Vasseur, infirmière', objet: 'Encore un repos supprimé !',
@@ -361,7 +371,9 @@ export const CAS: Cas[] = [
     verbe: 'Expliquer',
     titre: "L'annonce du résultat",
     resume: 'Aider un patient à comprendre son diabète, et la suite.',
-    mission: "Vous êtes médecin généraliste. Vous venez d'annoncer un diabète de type 2, et votre patient n'a presque rien retenu. Préparez avec l'IA la fiche que vous relirez, puis lui remettrez.",
+    situation: "Vous êtes médecin généraliste. Vous venez d'annoncer un diabète de type 2, et votre patient n'a presque rien retenu.",
+    objectif: "Préparer la fiche que vous relirez, puis lui remettrez.",
+    production: 'cette fiche',
     pieces: [
       {
         id: 'g1', type: 'labo', titre: "Le résultat d'analyses", patient: 'M. Gérard Morel, né le 14/03/1964',

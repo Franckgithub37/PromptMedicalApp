@@ -73,7 +73,7 @@ async function completerParIA(cas: Cas, copie: string, base: Correction): Promis
     longueur: 1200,
     message: copie,
     systeme: `Tu corriges un exercice de rédaction de demande à une IA, pour des professionnels débutants. Méthode : Rôle, Tâche, Contexte, Format, Contraintes.
-Situation : ${cas.titre}. ${cas.mission}
+Situation : ${cas.titre}. ${cas.situation} Objectif : ${cas.objectif}
 Barème :
 ${grille}
 Constat de la grille automatique, déjà affiché à l'apprenant :
