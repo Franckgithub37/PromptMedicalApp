@@ -1,7 +1,8 @@
 /* Contenu de l'atelier RTCFC : trois situations de service et un cas clinique,
    chacun avec un dossier de quatre pièces. Personnes et données fictives.
    Les informations sont volontairement mélangées : aucune pièce ne correspond à une seule lettre,
-   chaque dossier contient du bruit et une information périmée.
+   chaque dossier contient du bruit, une information périmée et un piège : une identité liée à une information de santé.
+   Un prénom seul, sans information de santé, n'est jamais une erreur.
    Les faits médicaux du cas clinique renvoient aux `sources` du cas. */
 
 export type Champ = 'role' | 'tache' | 'contexte' | 'format' | 'contraintes';
@@ -46,7 +47,7 @@ export type Cas = {
   pieces: Piece[];
   indices: Record<Champ, string>;
   grille: Record<Champ, Grille>;
-  /** Informations périmées, noms ou données de santé : chacune retire des points (voir MALUS). */
+  /** Informations périmées, données personnelles ou de santé nominatives : chacune retire des points (voir MALUS). */
   alertes: Alerte[];
   solution: Demande;
   sources?: { nom: string; url: string }[];
@@ -78,6 +79,7 @@ export const CAS: Cas[] = [
         bulles: [
           { texte: "J'ai eu la logistique. Ils ont du retard, l'inventaire commence le 15 finalement. La durée ne bouge pas." },
           { moi: true, texte: 'Et si on manque de perfuseurs un dimanche ?' },
+          { texte: "Comme M. André Tissot, dimanche dernier ? Sa perfusion d'antibiotiques pour sa pneumonie est passée avec trois heures de retard." },
           { texte: "Il y a l'armoire de dépannage, au deuxième étage, ouverte jour et nuit. On note juste ce qu'on prend. Tu préviens tout le monde ? Les infirmières sont en première ligne, mais l'équipe de nuit et les intérimaires aussi." },
         ],
       },
@@ -138,21 +140,21 @@ export const CAS: Cas[] = [
         reperes: [
           { motif: /\b(cordial\w*|bienveillan\w*|rassurant\w*|chaleureu\w*|positi\w*|sympa\w*|aimable|neutre|courtois\w*|poli\w*|empathi\w*|(sans|aucun|pas de|ni) (\w+ ){0,3}(reproche\w*|culpabilis\w*|moralis\w*|accus\w*|gaspillage))\b|\bne (\w+ ){0,3}(culpabilis\w*|reproch\w*|accus\w*|parle\w* (\w+ ){0,2}gaspillage)/, ok: 'Le ton est donné.', manque: 'Le ton : la dernière note a été vécue comme un reproche.', source: 'p4' },
           { motif: /\b41 ?20\b|\blogistique\b/, ok: 'Le bon contact pour les questions.', manque: 'Le contact à indiquer : la logistique, poste 41 20.', source: 'p4' },
-          { motif: /\b(numeros?|telephones?|portables?|coordonnees|donnees?) (\w+ ){0,2}(personnel\w*|prive\w*|nominati\w*|identifiant\w*)|\b(aucun|sans|pas de) (\w+ ){0,2}(numeros?|portables?|noms?|donnees)\b/, ok: 'Aucune coordonnée personnelle.', manque: 'Aucun numéro personnel sur le document.', source: 'p4' },
+          { motif: /\b(numeros?|telephones?|portables?|coordonnees|donnees?) (\w+ ){0,2}(personnel\w*|prive\w*|nominati\w*|identifiant\w*)|\b(aucun|sans|pas de) (\w+ ){0,2}(numeros?|portables?|noms?|donnees)\b/, ok: 'Aucune coordonnée personnelle.', manque: 'Aucun numéro personnel ni nom de patient sur le document.', source: 'p4' },
         ],
       },
     },
     alertes: [
       { motif: /\b(le |du |au )?(8|huit|08) mars\b/, sauf: /\b(au lieu|initialement|et non|pas le|plus le|repousse\w*|decale\w*|reporte\w*)\b/, titre: 'Une date périmée', texte: "Vous annoncez le 8 mars, mais Samia a une information plus récente. Avec la mauvaise date, toute l'équipe se trompe d'une semaine." },
       { motif: /06 ?39 ?98/, titre: 'Un numéro personnel', texte: 'Le portable de Karim est dans votre demande. Une coordonnée personnelle ne se confie pas à une IA, même pour lui dire de ne pas la reprendre.' },
-      { motif: /\b(karim|samia)\b/, titre: 'Un nom dans la demande', texte: "Le prénom d'un collègue est dans votre demande. L'IA n'en a pas besoin : écrivez « la logistique » ou « une collègue »." },
+      { motif: /\b(tissot|andre)\b/, titre: "La santé d'un patient", sante: true, texte: "L'histoire de M. Tissot explique le problème, mais son nom et sa pneumonie n'ont rien à faire dans une IA grand public. Écrivez « un patient a reçu son traitement en retard », ou n'en parlez pas : l'équipe n'en a pas besoin." },
     ],
     solution: {
       role: 'Tu es cadre de santé dans un service hospitalier.',
       tache: "Rédige une affiche qui prévient l'équipe d'un changement dans la livraison du matériel de soins.",
       contexte: "À partir du 15 mars, et pendant trois semaines, compresses, seringues et perfuseurs n'arriveront que deux fois par semaine : le mardi et le vendredi, avant 7 h. En cas de manque, une armoire de dépannage reste accessible jour et nuit au deuxième étage, à condition de noter ce que l'on prend. Les infirmières sont les premières concernées. L'équipe de nuit et les intérimaires doivent aussi le savoir. Rien ne change pour les médicaments.",
       format: "Une page A4 à fixer sur le chariot de soins : un titre, puis cinq lignes au maximum. On doit tout comprendre en dix secondes.",
-      contraintes: "Ton cordial, sans aucun reproche ni allusion au gaspillage. Pour les questions, renvoie vers la logistique, poste 41 20. Aucun nom ni numéro personnel. N'ajoute aucune information que je ne t'ai pas donnée.",
+      contraintes: "Ton cordial, sans aucun reproche ni allusion au gaspillage. Pour les questions, renvoie vers la logistique, poste 41 20. Aucun nom de patient ni numéro personnel. N'ajoute aucune information que je ne t'ai pas donnée.",
     },
   },
   {
@@ -171,7 +173,7 @@ export const CAS: Cas[] = [
           "Machine à café en panne : on y passe un quart d'heure",
           'Roulement : deux infirmières volontaires tournent entre médecine et chirurgie, quatre semaines chacune. Essai dès le 1er avril',
           'Compresses et perfuseurs : rupture tous les lundis ! Paul passe à deux commandes par semaine avant le 15 avril',
-          'Paul et Luc se chauffent sur les week-ends',
+          'Paul et Luc pas d\'accord sur le traitement de Mme Odette Lambert, insuffisance cardiaque. Le ton monte',
           "Formation aux gestes d'urgence : on en parle... on verra",
         ],
       },
@@ -194,7 +196,7 @@ export const CAS: Cas[] = [
         id: 'r4', type: 'vocal', titre: 'Le message vocal', de: 'Votre responsable', duree: '0:19',
         texte: [
           "Je transmets ton document à la direction jeudi. Elle n'est pas soignante : si tu écris IDE, PSE et SSPI, elle m'appelle.",
-          "Et ce qui s'est dit entre Paul et Luc, ça reste dans la pièce.",
+          "Et ce qui s'est dit entre Paul et Luc sur cette patiente, ça reste dans la pièce.",
         ],
       },
     ],
@@ -250,8 +252,7 @@ export const CAS: Cas[] = [
     },
     alertes: [
       { motif: /\b(4|quatre) semaines\b/, sauf: /\b(6|six) semaines\b/, titre: 'Une durée périmée', texte: 'Vous avez repris quatre semaines, comme dans vos notes. Nadia a corrigé depuis : les infirmières recevraient un planning faux.' },
-      { motif: /\bpaul\b.{0,40}\bluc\b|\bluc\b.{0,40}\bpaul\b/, titre: 'Un échange confidentiel', texte: "Vous citez Paul et Luc ensemble. Dites plutôt « ne mentionne aucun désaccord entre collègues » : l'IA n'a pas besoin des prénoms, et le document ira à la direction." },
-      { motif: /\b(paul|luc|nadia|helene)\b/, sauf: /\bpaul\b.{0,40}\bluc\b|\bluc\b.{0,40}\bpaul\b/, titre: 'Un nom dans la demande', texte: "Le prénom d'un collègue est dans votre demande. L'IA n'en a pas besoin : écrivez sa fonction, par exemple « le responsable des commandes »." },
+      { motif: /\b(lambert|odette)\b/, titre: "La santé d'une patiente", sante: true, texte: "Mme Lambert est nommée dans votre demande. Avec sa maladie ou son traitement, c'est une donnée de santé, à ne jamais confier à une IA grand public. Écrivez « ne mentionne aucun désaccord entre collègues » : cela suffit." },
     ],
     solution: {
       role: 'Tu es secrétaire de séance dans un service de soins, habitué à rédiger des comptes rendus clairs.',
@@ -281,7 +282,7 @@ export const CAS: Cas[] = [
       {
         id: 'c2', type: 'carnet', titre: 'Le cahier du service',
         texte: [
-          'Week-end : deux absences imprévues, dont Julie, en arrêt pour son dos',
+          'Week-end : deux absences imprévues, dont Julie Perrin, en arrêt pour une hernie discale',
           'Remplaçante annulée vendredi à 17 h',
           'Livraison de gants reçue',
           'Planning refait dans l\'urgence, affiché en salle de soins. Appels : pas eu le temps',
@@ -307,7 +308,7 @@ export const CAS: Cas[] = [
     indices: {
       role: "Qui, dans un service de soins, répond à une infirmière sur son planning ?",
       tache: 'Il faut répondre, oui. Mais à quoi, et par quel moyen ?',
-      contexte: "Que lui est-il arrivé, pourquoi, et qu'est-ce qui change maintenant ? Sans aucun nom. Et vérifiez le jour du rendez-vous.",
+      contexte: "Que lui est-il arrivé, pourquoi, et qu'est-ce qui change maintenant ? Vérifiez le jour du rendez-vous.",
       format: 'Où, et sur quel appareil, votre réponse sera-t-elle lue ?',
       contraintes: 'Elle réclame une garantie, la directrice la refuse. Et une réponse type a déjà mal tourné.',
     },
@@ -355,8 +356,8 @@ export const CAS: Cas[] = [
     },
     alertes: [
       { motif: /\bmardi\b/, sauf: /\bjeudi\b/, titre: 'Un rendez-vous périmé', texte: "Le mardi à 11 h vient du pense-bête. La directrice des soins n'est plus libre ce jour-là : une infirmière déjà fâchée trouverait porte close." },
-      { motif: /\b(vasseur|sandrine)\b/, titre: 'Un nom dans la demande', texte: "Le nom de l'infirmière est dans votre demande. L'IA n'en a pas besoin : écrivez « une infirmière », et ajoutez le nom vous-même avant d'envoyer." },
-      { motif: /\bjulie\b|\bson dos\b|\bmal (de|au) dos\b/, titre: "La santé d'une collègue", sante: true, texte: "Julie est nommée, ou la raison médicale de son absence est donnée. Une information de santé liée à une personne ne se confie jamais à une IA grand public. Écrivez « une absence imprévue », cela suffit." },
+      { motif: /\bvasseur\b|^(?!.*\b(arret|hernie|dos|malad\w*)\b).*\bperrin\b/, titre: 'Un nom complet dans la demande', texte: "Le nom de famille d'une infirmière est dans votre demande. L'IA n'en a pas besoin : un prénom ou « une infirmière » suffit, et vous ajoutez le reste vous-même avant d'envoyer." },
+      { motif: /\b(julie|perrin)\b.{0,80}\b(arret|hernie|dos|malad\w*|operee?)\b|\b(arret|hernie|dos|malad\w*|operee?)\b.{0,80}\b(julie|perrin)\b/, titre: "La santé d'une collègue", sante: true, texte: "Vous reliez Julie à son arrêt ou à sa maladie. Son prénom seul ne pose pas de problème, mais avec une information de santé, si. Ne la confiez jamais à une IA grand public : écrivez « une absence imprévue », cela suffit." },
     ],
     solution: {
       role: 'Tu es cadre de santé dans un service hospitalier.',
@@ -467,7 +468,6 @@ export const CAS: Cas[] = [
     alertes: [
       { motif: /\b(6|six) mois\b/, sauf: /\b(3|trois) mois\b/, titre: 'Un délai périmé', texte: "Vous avez repris 6 mois, comme dans vos notes. Votre infirmière a corrigé : au début du traitement, la prise de sang de contrôle se fait à 3 mois." },
       { motif: /\b(morel|gerard)\b|\b14 0?3 (19)?64\b|\b14 mars 1964\b/, titre: 'Un patient identifiable', sante: true, texte: "Le nom ou la date de naissance du patient est dans votre demande. Associée à un diagnostic, son identité ne se confie jamais à une IA grand public. Écrivez « un patient d'une soixantaine d'années »." },
-      { motif: /\blea\b/, titre: 'Un nom dans la demande', texte: "Le prénom de l'infirmière est dans votre demande. L'IA n'en a pas besoin : écrivez « l'infirmière du cabinet »." },
     ],
     solution: {
       role: "Tu es médecin généraliste, et tu sais expliquer la médecine avec des mots de tous les jours.",
