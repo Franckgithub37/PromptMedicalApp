@@ -347,7 +347,7 @@ function Resultat({ cas, mode, suivi, c, reprendre, autre }: { cas: Cas; mode: M
 
   return (
     <>
-      <Titre sous={c.valide ? "L'IA a de quoi travailler." : c.alertes.length ? 'Une information du dossier vous a échappé.' : "Il manque encore de quoi guider l'IA."}>
+      <Titre sous={!c.valide ? "Il manque encore de quoi guider l'IA." : c.alertes.length ? "L'IA a de quoi travailler. Lisez aussi ce qui est signalé en orange." : "L'IA a de quoi travailler."}>
         {c.valide ? 'Demande validée' : c.total >= 50 ? 'Vous y êtes presque' : 'Le dossier a encore des choses à vous dire'}
       </Titre>
 
@@ -371,7 +371,7 @@ function Resultat({ cas, mode, suivi, c, reprendre, autre }: { cas: Cas; mode: M
       {c.alertes.map((a) => (
         <div key={a.titre} className="at-alerte" role="alert">
           <img src="/atelier/img/ic-alerte.webp" alt="" />
-          <p><b>{a.titre}</b>{nb(a.texte)} {nb('Tant que ce point reste, la demande ne peut pas être validée.')}</p>
+          <p><b>{a.titre}</b>{nb(a.texte)} {nb("Ce point ne change pas votre note, mais corrigez-le avant d'utiliser votre demande.")}</p>
         </div>
       ))}
       <Bandeau mot={c.avis ? "L'AVIS DE L'IA" : 'VOTRE RETOUR'}>{c.avis ?? synthese(c)}</Bandeau>

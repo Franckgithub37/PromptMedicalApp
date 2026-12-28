@@ -54,7 +54,7 @@ async function avecIA(cas: Cas, copie: string, base: Correction): Promise<Correc
 
 /** L'IA rédige le retour : un avis, une phrase par lettre et, en mode intermédiaire, un conseil sur les dièses.
     Elle repère aussi les bonnes idées formulées autrement et peut relever une lettre d'un niveau, jamais la baisser.
-    Les alertes et le plafond de recopie, eux, viennent toujours de la grille. */
+    Les alertes et la limite en cas de recopie, elles, viennent toujours de la grille. */
 async function completerParIA(cas: Cas, copie: string, base: Correction): Promise<Correction> {
   if (!openRouterPret()) return base;
 

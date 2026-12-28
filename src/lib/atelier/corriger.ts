@@ -92,11 +92,9 @@ export function corriger(cas: Cas, demande: Demande, entier?: string): Correctio
 /** Seules les informations tirées du dossier peuvent être « mal rangées » : un verbe ou un métier, non. */
 const estSpecifique = (r: Repere) => Boolean(r.source);
 
-/** Additionne les notes. Une case vide, une information périmée ou identifiante bloque la validation. */
+/** La note est toujours la somme exacte des cinq lettres. Les alertes conseillent, sans effet sur la note ni la validation. */
 export function totaliser(c: Correction): Correction {
-  const notes = CHAMPS.map(({ id }) => c.champs[id].note);
-  let total = notes.reduce<number>((s, n) => s + n, 0);
-  if (c.alertes.length || notes.includes(0)) total = Math.min(total, SEUIL - 1);
+  const total = CHAMPS.reduce((s, { id }) => s + c.champs[id].note, 0);
   return { ...c, total, valide: total >= SEUIL };
 }
 
