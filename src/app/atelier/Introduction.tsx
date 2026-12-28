@@ -62,7 +62,7 @@ export function Introduction({ terminer }: { terminer: () => void }) {
 
   return (
     <section className="in" aria-label="Introduction">
-      <audio ref={audio} src="/atelier/audio/introduction-2.mp3" preload="auto" onPlaying={() => setJoue(true)} onWaiting={() => setJoue(false)} onPause={() => setJoue(false)} onEnded={terminer} />
+      <audio ref={audio} src="/atelier/audio/introduction-3.mp3" preload="auto" onPlaying={() => setJoue(true)} onWaiting={() => setJoue(false)} onPause={() => setJoue(false)} onEnded={terminer} />
       <p className="at-lu">{TEXTE_VOIX}</p>
       <div className={`in-ecran ${joue ? '' : 'in-pause'}`}>
         {lance ? (
@@ -77,7 +77,7 @@ export function Introduction({ terminer }: { terminer: () => void }) {
           <button className="in-lancer" onClick={basculer}>
             <i><Lecture /></i>
             <strong>{nb("Lancer l'exercice")}</strong>
-            <span>{nb('Activez le son. Une minute quinze pour tout comprendre.')}</span>
+            <span>{nb('Activez le son. Une minute dix pour tout comprendre.')}</span>
           </button>
         )}
       </div>
@@ -106,10 +106,8 @@ function Ouverture() {
   );
 }
 
-/* 2. Ce qu'on attend : un prompt au format RTCFC */
+/* 2. Ce qu'on attend : un prompt au format RTCFC. Les lettres sont détaillées plus loin, au mode débutant. */
 function Attendu() {
-  const lettres = [T.l1, T.l2, T.l3, T.l4, T.l5];
-  const noms = [T.n1, T.n2, T.n3, T.n4, T.n5];
   return (
     <>
       <Titre t={T.s2} sous="Rédiger un prompt en respectant le format RTCFC" tSous={T.rediger}>{"Ce qu'on attend de vous"}</Titre>
@@ -119,13 +117,8 @@ function Attendu() {
           <E t={T.ia} par="fondu" className="in-fil" />
           <E t={T.prompt} par="gauche" className="in-prompt">
             <b>Votre prompt</b>
-            {CHAMPS.map((c, i) => (
-              <div key={c.id} className="in-ligne">
-                <E t={lettres[i]} par="chute"><img src={lettre(i)} alt="" /></E>
-                <E t={noms[i]} par="gauche" className="in-nom">{c.nom}</E>
-                <E t={noms[i] + 0.2} par="gauche" className="in-trait-texte" style={{ width: `${[17, 24, 27, 15, 21][i]}%` }} />
-              </div>
-            ))}
+            {[88, 100, 72, 94, 58].map((l, i) => <E key={l} t={T.prompt + 0.4 + i * 0.7} par="gauche" className="in-trait-texte" style={{ width: `${l}%` }} />)}
+            <E t={T.rtcfc} par="pop" className="in-etiquette in-sceau">Format RTCFC</E>
           </E>
         </div>
         <E t={T.ia} par="pop" className="in-acteur"><img src={img('ic-cerveau')} alt="" /><b>{nb("L'IA")}</b>

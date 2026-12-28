@@ -64,11 +64,11 @@ export default function Atelier() {
   );
 }
 
-function Titre({ children, sous }: { children: string; sous: string }) {
+function Titre({ children, sous }: { children: string; sous?: string }) {
   return (
     <header className="at-titre">
       <h1>{nb(children)}</h1>
-      <p>{nb(sous)}</p>
+      {sous && <p>{nb(sous)}</p>}
     </header>
   );
 }
@@ -162,9 +162,20 @@ function Etabli({ mode, retour, corrige, ...p }: Omit<ProprietesDemande, 'attent
   return (
     <>
       <div className="at-ligne">
-        <Titre sous={cas.mission}>{cas.titre}</Titre>
+        <Titre>{cas.titre}</Titre>
         <button className="at-lien" onClick={retour}>Changer de situation ou de niveau</button>
       </div>
+      <section className="at-brief" aria-label="Situation et objectif">
+        <div className="at-brief-situation">
+          <img src={cas.image} alt="" />
+          <div><h2>La situation</h2><p>{nb(cas.situation)}</p></div>
+        </div>
+        <div className="at-brief-objectif">
+          <h2>Votre objectif</h2>
+          <strong>{nb(cas.objectif)}</strong>
+          <p>{nb(`Pour y arriver, rédigez le prompt qui demande à l'IA d'écrire ${cas.production}.`)}</p>
+        </div>
+      </section>
       <div className="at-etabli">
         <section className="at-dossier" aria-label="Le dossier">
           <h2>Le dossier <small>personnes et données fictives</small></h2>
