@@ -84,6 +84,7 @@ retours : pour chaque lettre, une phrase de 25 mots au plus, qui s'appuie sur le
 avis : deux ou trois phrases courtes, ce qui est réussi puis le progrès le plus utile.${base.dieses ? `
 dieses : deux ou trois phrases sur les dièses qui séparent les rubriques. Dis où il en manque ou lesquels sont mal placés dans ce texte, et pourquoi un meilleur découpage aiderait l'IA et l'apprenant. S'ils sont bien placés, félicite sans inventer de défaut. Ne parle jamais de points perdus. Constat déjà établi, à respecter : ${base.dieses}` : ''}${base.alertes.length ? `
 Erreurs déjà signalées à l'apprenant, à ne pas contredire : ${base.alertes.map((a) => a.titre).join(', ')}.` : ''}
+Un prénom seul, sans information de santé, n'est pas une erreur : ne le reproche jamais.
 Vouvoie l'apprenant. S'il manque une information, dis dans quelle direction chercher sans la donner : jamais de date, de durée, de jour, de lieu, de numéro ni de nom de traitement absent de sa copie. Exemple : « Cherchez quand la situation commence et combien de temps elle dure. » Pas de note chiffrée, pas d'avis médical, pas de tiret long, pas de flatterie.`,
   });
   const avis = phrase(json.avis, 600);
