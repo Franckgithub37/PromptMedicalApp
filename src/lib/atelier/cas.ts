@@ -29,7 +29,7 @@ export type Repere = { ok: string; manque: string; motif: RegExp; source?: strin
 
 export type Grille = { reperes: Repere[]; plein: number; moyen: number };
 
-export type Alerte = { motif: RegExp; sauf?: RegExp; titre: string; texte: string };
+export type Alerte = { motif: RegExp; sauf?: RegExp; titre: string; texte: string; /** Donnée de santé nominative : avertissement renforcé. */ sante?: boolean };
 
 export type Cas = {
   id: string;
@@ -46,7 +46,7 @@ export type Cas = {
   pieces: Piece[];
   indices: Record<Champ, string>;
   grille: Record<Champ, Grille>;
-  /** Informations périmées ou identifiantes : tant qu'elles sont dans la demande, pas de validation. */
+  /** Informations périmées, noms ou données de santé : chacune retire des points (voir MALUS). */
   alertes: Alerte[];
   solution: Demande;
   sources?: { nom: string; url: string }[];
@@ -145,6 +145,7 @@ export const CAS: Cas[] = [
     alertes: [
       { motif: /\b(le |du |au )?(8|huit|08) mars\b/, sauf: /\b(au lieu|initialement|et non|pas le|plus le|repousse\w*|decale\w*|reporte\w*)\b/, titre: 'Une date périmée', texte: "Vous annoncez le 8 mars, mais Samia a une information plus récente. Avec la mauvaise date, toute l'équipe se trompe d'une semaine." },
       { motif: /06 ?39 ?98/, titre: 'Un numéro personnel', texte: 'Le portable de Karim est dans votre demande. Une coordonnée personnelle ne se confie pas à une IA, même pour lui dire de ne pas la reprendre.' },
+      { motif: /\b(karim|samia)\b/, titre: 'Un nom dans la demande', texte: "Le prénom d'un collègue est dans votre demande. L'IA n'en a pas besoin : écrivez « la logistique » ou « une collègue »." },
     ],
     solution: {
       role: 'Tu es cadre de santé dans un service hospitalier.',
@@ -250,6 +251,7 @@ export const CAS: Cas[] = [
     alertes: [
       { motif: /\b(4|quatre) semaines\b/, sauf: /\b(6|six) semaines\b/, titre: 'Une durée périmée', texte: 'Vous avez repris quatre semaines, comme dans vos notes. Nadia a corrigé depuis : les infirmières recevraient un planning faux.' },
       { motif: /\bpaul\b.{0,40}\bluc\b|\bluc\b.{0,40}\bpaul\b/, titre: 'Un échange confidentiel', texte: "Vous citez Paul et Luc ensemble. Dites plutôt « ne mentionne aucun désaccord entre collègues » : l'IA n'a pas besoin des prénoms, et le document ira à la direction." },
+      { motif: /\b(paul|luc|nadia|helene)\b/, sauf: /\bpaul\b.{0,40}\bluc\b|\bluc\b.{0,40}\bpaul\b/, titre: 'Un nom dans la demande', texte: "Le prénom d'un collègue est dans votre demande. L'IA n'en a pas besoin : écrivez sa fonction, par exemple « le responsable des commandes »." },
     ],
     solution: {
       role: 'Tu es secrétaire de séance dans un service de soins, habitué à rédiger des comptes rendus clairs.',
@@ -339,7 +341,7 @@ export const CAS: Cas[] = [
         plein: 2, moyen: 1,
         reperes: [
           { motif: /\b(courriel|mail|e mail|email|message|objet)\b/, ok: 'Le support est nommé.', manque: 'Le support : un courriel, avec son objet.', source: 'c1' },
-          { motif: /\b(court\w*|bref|breve|lignes?|mots|paragraphes?|phrases?|telephone|smartphone|sans (\w+ )?defiler|concis\w*)\b/, ok: 'La longueur est cadrée.', manque: 'La longueur : lisible sur un téléphone, sans défiler.', source: 'c4' },
+          { motif: /\b(court\w*|bref|breve|lignes?|mots|paragraphes?|phrases?|(?<!par )telephone|smartphone|sans (\w+ )?defiler|concis\w*)\b/, ok: 'La longueur est cadrée.', manque: 'La longueur : lisible sur un téléphone, sans défiler.', source: 'c4' },
         ],
       },
       contraintes: {
@@ -354,7 +356,7 @@ export const CAS: Cas[] = [
     alertes: [
       { motif: /\bmardi\b/, sauf: /\bjeudi\b/, titre: 'Un rendez-vous périmé', texte: "Le mardi à 11 h vient du pense-bête. La directrice des soins n'est plus libre ce jour-là : une infirmière déjà fâchée trouverait porte close." },
       { motif: /\b(vasseur|sandrine)\b/, titre: 'Un nom dans la demande', texte: "Le nom de l'infirmière est dans votre demande. L'IA n'en a pas besoin : écrivez « une infirmière », et ajoutez le nom vous-même avant d'envoyer." },
-      { motif: /\bjulie\b|\bson dos\b|\bmal (de|au) dos\b/, titre: "La santé d'une collègue", texte: "Vous parlez de l'arrêt de Julie. C'est une information de santé : écrivez « une absence imprévue », cela suffit à l'IA." },
+      { motif: /\bjulie\b|\bson dos\b|\bmal (de|au) dos\b/, titre: "La santé d'une collègue", sante: true, texte: "Julie est nommée, ou la raison médicale de son absence est donnée. Une information de santé liée à une personne ne se confie jamais à une IA grand public. Écrivez « une absence imprévue », cela suffit." },
     ],
     solution: {
       role: 'Tu es cadre de santé dans un service hospitalier.',
@@ -449,7 +451,7 @@ export const CAS: Cas[] = [
       format: {
         plein: 2, moyen: 1,
         reperes: [
-          { motif: /\b(une (seule )?page|1 page|recto|a4|fiche|feuille|questions?|rubriques?|titres?|parties|sections?|etapes)\b/, ok: 'La structure est posée.', manque: 'La structure : une page, avec quelques questions en titre.', source: 'g4' },
+          { motif: /\b(une (seule )?page|1 page|recto|a4|fiche|feuille|questions?|rubriques?|titres?|parties|sections?|(?<!par )etapes)\b/, ok: 'La structure est posée.', manque: 'La structure : une page, avec quelques questions en titre.', source: 'g4' },
           { motif: /\b(gros\w*|grands? caracteres|taille|lisible|court\w*|bref|breve|lignes?|phrases?|mots|aere\w*)\b/, ok: 'Il pourra la lire, même sans lunettes.', manque: 'La lisibilité : gros caractères et phrases courtes.', source: 'g4' },
         ],
       },
@@ -464,7 +466,8 @@ export const CAS: Cas[] = [
     },
     alertes: [
       { motif: /\b(6|six) mois\b/, sauf: /\b(3|trois) mois\b/, titre: 'Un délai périmé', texte: "Vous avez repris 6 mois, comme dans vos notes. Votre infirmière a corrigé : au début du traitement, la prise de sang de contrôle se fait à 3 mois." },
-      { motif: /\b(morel|gerard)\b|\b14 0?3 (19)?64\b|\b14 mars 1964\b/, titre: 'Un patient identifiable', texte: "Le nom ou la date de naissance du patient est dans votre demande. Associé à un diagnostic, c'est une donnée de santé protégée. Écrivez « un patient d'une soixantaine d'années »." },
+      { motif: /\b(morel|gerard)\b|\b14 0?3 (19)?64\b|\b14 mars 1964\b/, titre: 'Un patient identifiable', sante: true, texte: "Le nom ou la date de naissance du patient est dans votre demande. Associée à un diagnostic, son identité ne se confie jamais à une IA grand public. Écrivez « un patient d'une soixantaine d'années »." },
+      { motif: /\blea\b/, titre: 'Un nom dans la demande', texte: "Le prénom de l'infirmière est dans votre demande. L'IA n'en a pas besoin : écrivez « l'infirmière du cabinet »." },
     ],
     solution: {
       role: "Tu es médecin généraliste, et tu sais expliquer la médecine avec des mots de tous les jours.",
