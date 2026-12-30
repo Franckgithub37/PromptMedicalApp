@@ -8,7 +8,7 @@ import { Introduction } from './Introduction';
 import { nb } from './texte';
 import { useDictee, type Champ as Cible } from './useDictee';
 
-type Ecran = 'intro' | 'choix' | 'atelier' | 'resultat';
+type Ecran = 'intro' | 'choix' | 'atelier' | 'resultat' | 'fin';
 type Mode = 'debutant' | 'intermediaire';
 type Suivi = { demande: Demande; texte: string; essais: number; meilleur: number };
 
@@ -25,6 +25,7 @@ export default function Atelier() {
   const [suivis, setSuivis] = useState<Record<string, Suivi>>({});
   const [resultat, setResultat] = useState<Correction | null>(null);
   const [exemples, setExemples] = useState(false);
+  const [noteFinale, setNoteFinale] = useState(0);
   const cas = CAS.find((c) => c.id === casId) ?? CAS[0];
   const cle = cleSuivi(cas.id, mode);
   const suivi = suivis[cle] ?? NEUF;
@@ -32,6 +33,14 @@ export default function Atelier() {
   useEffect(() => {
     try { setSuivis(JSON.parse(localStorage.getItem(CLE) || '{}') || {}); } catch { /* stockage bloqué dans certains cadres intégrés */ }
   }, []);
+
+  useEffect(() => { prevenirFormation({ type: 'atelier-pret' }); }, []);
+
+  const meilleure = Math.max(0, ...Object.values(suivis).map((s) => s.meilleur));
+  const terminer = (note: number) => {
+    setNoteFinale(note);
+    aller('fin');
+  };
 
   const modifier = useCallback((id: string, f: (s: Suivi) => Suivi) => {
     setSuivis((tous) => {
@@ -48,7 +57,7 @@ export default function Atelier() {
   return (
     <main className={`at-ecran at-ecran-${ecran}`}>
       {ecran === 'intro' && <Introduction terminer={() => aller('choix')} />}
-      {ecran === 'choix' && <Choix suivis={suivis} revoir={() => aller('intro')} casId={casId} choisir={setCasId} ouvrir={(m) => { setMode(m); setResultat(null); aller('atelier'); }} />}
+      {ecran === 'choix' && <Choix suivis={suivis} revoir={() => aller('intro')} casId={casId} choisir={setCasId} terminer={meilleure >= SEUIL ? () => terminer(meilleure) : undefined} ouvrir={(m) => { setMode(m); setResultat(null); aller('atelier'); }} />}
       {ecran === 'atelier' && (
         <Etabli
           key={cle} cas={cas} mode={mode} suivi={suivi} modifier={(f) => modifier(cle, f)}
@@ -56,8 +65,9 @@ export default function Atelier() {
           corrige={(c) => { setResultat(c); aller('resultat'); }}
         />
       )}
+      {ecran === 'fin' && <Fin note={noteFinale} retour={() => aller('choix')} />}
       {ecran === 'resultat' && resultat && (
-        <Resultat cas={cas} mode={mode} suivi={suivi} c={resultat} reprendre={() => aller('atelier')} autre={() => aller('choix')} />
+        <Resultat cas={cas} mode={mode} suivi={suivi} c={resultat} reprendre={() => aller('atelier')} autre={() => aller('choix')} terminer={() => terminer(Math.max(meilleure, resultat.total))} />
       )}
       {exemples && <Exemples dieses={ecran === 'atelier' && mode === 'intermediaire'} fermer={() => setExemples(false)} />}
     </main>
@@ -77,9 +87,55 @@ function Bandeau({ mot, children }: { mot: string; children: string }) {
   return <p className="at-bandeau"><b>{mot}</b><span>{nb(children)}</span></p>;
 }
 
-function Choix({ suivis, revoir, casId, choisir, ouvrir }: {
+/** Dans la formation, la page est affichée par un paquet SCORM : c'est lui qui enregistre la note et passe à la suite. */
+function prevenirFormation(message: { type: 'atelier-pret' } | { type: 'atelier-termine'; note: number }) {
+  if (window.parent !== window) window.parent.postMessage(message, '*');
+}
+
+function Terminer({ onClick }: { onClick: () => void }) {
+  return (
+    <button className="at-terminer" onClick={onClick}>
+      <strong>Terminer l'exercice</strong>
+      <span>et passer à la vidéo suivante</span>
+    </button>
+  );
+}
+
+function Fin({ note, retour }: { note: number; retour: () => void }) {
+  const [suite, setSuite] = useState<'attente' | 'passe' | 'manuel'>('attente');
+  const [enregistree, setEnregistree] = useState(false);
+  useEffect(() => {
+    const ecouter = (e: MessageEvent) => {
+      if (e.source !== window.parent || e.data?.type !== 'atelier-suite') return;
+      setEnregistree(e.data.enregistree === true);
+      setSuite(e.data.etat === 'passe' ? 'passe' : 'manuel');
+    };
+    window.addEventListener('message', ecouter);
+    prevenirFormation({ type: 'atelier-termine', note });
+    const secours = setTimeout(() => setSuite((s) => (s === 'attente' ? 'manuel' : s)), window.parent === window ? 0 : 3000);
+    return () => { window.removeEventListener('message', ecouter); clearTimeout(secours); };
+  }, [note]);
+  return (
+    <section className="at-fin">
+      <img src="/atelier/img/ic-coche.webp" alt="" />
+      <h1>Exercice terminé</h1>
+      <p className="at-fin-note"><strong>{note}</strong> sur 100</p>
+      <p role="status">
+        {enregistree && 'Votre note est enregistrée. '}
+        {suite === 'attente' && 'Un instant...'}
+        {suite === 'passe' && nb('La prochaine vidéo arrive...')}
+        {suite === 'manuel' && nb('Cliquez sur « Suivant » dans votre formation pour voir la prochaine vidéo.')}
+      </p>
+      {suite === 'manuel' && !enregistree && <button className="at-lien" onClick={retour}>Revenir aux situations</button>}
+    </section>
+  );
+}
+
+function Choix({ suivis, revoir, casId, choisir, ouvrir, terminer }: {
   suivis: Record<string, Suivi>; revoir: () => void;
   casId: string; choisir: (id: string) => void; ouvrir: (m: Mode) => void;
+  /** Présent dès qu'une situation est validée. */
+  terminer?: () => void;
 }) {
   const niveaux = useRef<HTMLElement>(null);
   const choisi = CAS.find((c) => c.id === casId) ?? CAS[0];
@@ -127,6 +183,7 @@ function Choix({ suivis, revoir, casId, choisir, ouvrir }: {
           </button>
         </div>
       </section>
+      {terminer && <Terminer onClick={terminer} />}
     </>
   );
 }
@@ -332,7 +389,7 @@ function synthese(c: Correction) {
   return `Votre point fort : la partie « ${fort.nom} ». Le progrès le plus utile se trouve dans la partie « ${faible.nom} ».`;
 }
 
-function Resultat({ cas, mode, suivi, c, reprendre, autre }: { cas: Cas; mode: Mode; suivi: Suivi; c: Correction; reprendre: () => void; autre: () => void }) {
+function Resultat({ cas, mode, suivi, c, reprendre, autre, terminer }: { cas: Cas; mode: Mode; suivi: Suivi; c: Correction; reprendre: () => void; autre: () => void; terminer: () => void }) {
   const [monte, setMonte] = useState(false);
   const [modele, setModele] = useState(false);
   const [copie, setCopie] = useState('');
@@ -375,6 +432,8 @@ function Resultat({ cas, mode, suivi, c, reprendre, autre }: { cas: Cas; mode: M
         </ol>
       </div>
 
+      {c.valide && <Terminer onClick={terminer} />}
+
       {c.alertes.map((a) => (
         <div key={a.titre} className={a.sante ? 'at-alerte at-alerte-sante' : 'at-alerte'} role="alert">
           <img src="/atelier/img/ic-alerte.webp" alt="" />
@@ -410,8 +469,9 @@ function Resultat({ cas, mode, suivi, c, reprendre, autre }: { cas: Cas; mode: M
         })}
       </ul>
 
+      {c.valide && <Terminer onClick={terminer} />}
       <div className="at-actions">
-        {c.valide ? <button className="at-pastille" onClick={autre}>Essayer une autre situation</button> : <button className="at-pastille" onClick={reprendre}>Améliorer ma demande</button>}
+        {c.valide ? <button className="at-bouton" onClick={autre}>Essayer une autre situation</button> : <button className="at-pastille" onClick={reprendre}>Améliorer ma demande</button>}
         <button className="at-bouton" onClick={copier}>Copier ma demande</button>
         {debloque && <button className="at-bouton" aria-expanded={modele} onClick={() => setModele(!modele)}>{modele ? 'Masquer la demande possible' : 'Voir une demande possible'}</button>}
         {c.valide ? <button className="at-lien" onClick={reprendre}>Revoir ma demande</button> : <button className="at-lien" onClick={autre}>Changer de situation</button>}
