@@ -62,7 +62,7 @@ export function Introduction({ terminer }: { terminer: () => void }) {
 
   return (
     <section className="in" aria-label="Introduction">
-      <audio ref={audio} src="/atelier/audio/introduction-3.mp3" preload="auto" onPlaying={() => setJoue(true)} onWaiting={() => setJoue(false)} onPause={() => setJoue(false)} onEnded={terminer} />
+      <audio ref={audio} src="/atelier/audio/introduction-4.mp3" preload="auto" onPlaying={() => setJoue(true)} onWaiting={() => setJoue(false)} onPause={() => setJoue(false)} onEnded={terminer} />
       <p className="at-lu">{TEXTE_VOIX}</p>
       <div className={`in-ecran ${joue ? '' : 'in-pause'}`}>
         {lance ? (
@@ -77,7 +77,7 @@ export function Introduction({ terminer }: { terminer: () => void }) {
           <button className="in-lancer" onClick={basculer}>
             <i><Lecture /></i>
             <strong>{nb("Lancer l'exercice")}</strong>
-            <span>{nb('Activez le son. Une minute dix pour tout comprendre.')}</span>
+            <span>{nb('Activez le son. Cinquante secondes pour tout comprendre.')}</span>
           </button>
         )}
       </div>
@@ -106,7 +106,7 @@ function Ouverture() {
   );
 }
 
-/* 2. Ce qu'on attend : un prompt au format RTCFC. Les lettres sont détaillées plus loin, au mode débutant. */
+/* 2. Ce qu'on attend : un prompt au format RTCFC. Les lettres sont détaillées plus loin, avec les cases. */
 function Attendu() {
   return (
     <>
@@ -139,29 +139,13 @@ function QuatreCas() {
   );
 }
 
-const MiniCases = () => <div className="in-mini">{CHAMPS.map((c, i) => <span key={c.id}><img src={lettre(i)} alt="" /><i /></span>)}</div>;
-const MiniChat = () => <div className="in-mini in-mini-chat">{CHAMPS.slice(0, 3).map((c) => <span key={c.id}><b>#</b> {c.nom}</span>)}<span><b>#</b> ...</span></div>;
-
-/* 4. Deux niveaux */
-function Niveaux() {
-  return (
-    <>
-      <Titre t={T.s5}>Choisissez votre niveau</Titre>
-      <div className="in-duo">
-        <E t={T.debutant} par="gauche" className="in-panneau"><MiniCases /><strong>Débutant</strong><span>{nb('Vous êtes guidé')}</span></E>
-        <E t={T.intermediaire} par="droite" className="in-panneau in-nuit"><MiniChat /><strong>Intermédiaire</strong><span>{nb('Vous êtes aux commandes')}</span></E>
-      </div>
-    </>
-  );
-}
-
-/* 5. Mode débutant */
+/* 4. Une case par lettre */
 const ESSAI = ['Tu es cadre de santé', "Rédige une note pour l'équipe"];
-function Debutant() {
+function CinqCases() {
   const quand = [T.role, T.tache, T.contexte, T.format, T.contraintes];
   return (
     <>
-      <Titre t={T.s6} sous="Vous êtes guidé : une case par lettre" tSous={T.guide}>Mode débutant</Titre>
+      <Titre t={T.s6 + 0.3} sous="Une par lettre de la méthode" tSous={T.cases + 0.9}>Cinq cases à remplir</Titre>
       <div className="in-cases">
         {CHAMPS.map((c, i) => (
           <E key={c.id} t={T.cases + i * 0.12} par="gauche" className="in-case">
@@ -182,44 +166,7 @@ function Debutant() {
   );
 }
 
-/* 6. Mode intermédiaire */
-const BLOC = ['Tu es cadre de santé.', "Rédige une note pour l'équipe.", 'La formation a lieu vendredi.', 'Une page, avec des titres courts.', 'Un ton simple et chaleureux.'];
-function Intermediaire() {
-  const t = useContext(Temps);
-  return (
-    <>
-      <Titre t={T.s7} sous="Une seule fenêtre, et c'est vous qui placez les dièses" tSous={T.fenetre}>Mode intermédiaire</Titre>
-      {t < T.fenetre && <div className={`in-adieu ${t >= T.plus ? 'in-tombe' : ''}`}><MiniCases /></div>}
-      <E t={T.fenetre} className="in-fenetre">
-        <E t={T.discussion} par="gauche" className="in-bonjour">{nb('Bonjour, que puis-je faire pour vous ?')}</E>
-        <div className="in-texte">
-          {BLOC.map((x, i) => (
-            <div key={x} className={t >= T.dieses + i * 0.32 ? 'in-ouvert' : ''}>
-              <p className="in-diese"><b>#</b> {CHAMPS[i].nom}</p>
-              <E t={T.redigez + i * 0.42} par="fondu" className="in-frappe">{nb(x)}</E>
-            </div>
-          ))}
-        </div>
-      </E>
-    </>
-  );
-}
-
-/* 7. Vous hésitez ? */
-function Hesitation() {
-  return (
-    <>
-      <Titre t={T.s8} sous="Le même cas, deux fois : vous mesurez vos progrès" tSous={T.refaites}>Vous hésitez ?</Titre>
-      <div className="in-marches">
-        <E t={T.commencez} className="in-marche"><em>1</em><MiniCases /><strong>Débutant</strong></E>
-        <E t={T.refaites} par="fondu" className="in-fleche"><Fleche /></E>
-        <E t={T.inter2} className="in-marche in-marche-2 in-nuit"><em>2</em><MiniChat /><strong>Intermédiaire</strong></E>
-      </div>
-    </>
-  );
-}
-
-/* 8. La correction */
+/* 5. La correction */
 function LaCorrection() {
   const t = useContext(Temps);
   const vers = (de: number, a: number, debut: number, duree: number) => de + (a - de) * (1 - (1 - Math.min(1, Math.max(0, (t - debut) / duree))) ** 3);
@@ -243,7 +190,7 @@ function LaCorrection() {
   );
 }
 
-/* 9. C'est parti */
+/* 6. C'est parti */
 function Depart() {
   const t = useContext(Temps);
   return (
@@ -256,11 +203,10 @@ function Depart() {
 }
 
 const SCENES: [number, number, boolean, () => ReactNode][] = [
-  [0, T.s2, true, Ouverture], [T.s2, T.s3, false, Attendu], [T.s3, T.s5, true, QuatreCas],
-  [T.s5, T.s6, false, Niveaux], [T.s6, T.s7, false, Debutant], [T.s7, T.s8, true, Intermediaire], [T.s8, T.s9, false, Hesitation],
+  [0, T.s2, true, Ouverture], [T.s2, T.s3, false, Attendu], [T.s3, T.s6, true, QuatreCas],
+  [T.s6, T.s9, false, CinqCases],
   [T.s9, T.s10, false, LaCorrection], [T.s10, T.fin + 9, true, Depart],
 ];
 
 const Lecture = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M8 5.2v13.6L19 12z" fill="currentColor" /></svg>;
 const Pause = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M7 5h3.4v14H7zM13.6 5H17v14h-3.4z" fill="currentColor" /></svg>;
-const Fleche = () => <svg viewBox="0 0 120 60" aria-hidden><path d="M6 44C34 16 66 12 100 26M82 10l20 17-24 11" /></svg>;
