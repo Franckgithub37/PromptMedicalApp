@@ -1,34 +1,29 @@
 'use client';
-import { flushSync } from 'react-dom';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CAS, CHAMPS, EXEMPLES, type Cas, type Champ, type Demande } from '@/lib/atelier/cas';
-import { assembler, corriger, corrigerLibre, decouper, MALUS, SEUIL, type Correction } from '@/lib/atelier/corriger';
+import { assembler, corriger, MALUS, SEUIL, type Correction } from '@/lib/atelier/corriger';
 import { Dossier } from './Dossier';
 import { Introduction } from './Introduction';
 import { nb } from './texte';
-import { useDictee, type Champ as Cible } from './useDictee';
+import { useDictee } from './useDictee';
 
 type Ecran = 'intro' | 'choix' | 'atelier' | 'resultat' | 'fin';
-type Mode = 'debutant' | 'intermediaire';
-type Suivi = { demande: Demande; texte: string; essais: number; meilleur: number };
+type Suivi = { demande: Demande; essais: number; meilleur: number };
 
 const VIDE: Demande = { role: '', tache: '', contexte: '', format: '', contraintes: '' };
-const NEUF: Suivi = { demande: VIDE, texte: '', essais: 0, meilleur: 0 };
-const CLE = 'atelier-rtcfc-v2';
-const cleSuivi = (cas: string, mode: Mode) => `${cas}:${mode}`;
+const NEUF: Suivi = { demande: VIDE, essais: 0, meilleur: 0 };
+const CLE = 'atelier-rtcfc-v3';
 const lettre = (i: number) => `/atelier/img/lettre-${i + 1}.webp`;
 
 export default function Atelier() {
   const [ecran, setEcran] = useState<Ecran>('intro');
   const [casId, setCasId] = useState(CAS[0].id);
-  const [mode, setMode] = useState<Mode>('debutant');
   const [suivis, setSuivis] = useState<Record<string, Suivi>>({});
   const [resultat, setResultat] = useState<Correction | null>(null);
   const [exemples, setExemples] = useState(false);
   const [noteFinale, setNoteFinale] = useState(0);
   const cas = CAS.find((c) => c.id === casId) ?? CAS[0];
-  const cle = cleSuivi(cas.id, mode);
-  const suivi = suivis[cle] ?? NEUF;
+  const suivi = suivis[cas.id] ?? NEUF;
 
   useEffect(() => {
     try { setSuivis(JSON.parse(localStorage.getItem(CLE) || '{}') || {}); } catch { /* stockage bloqué dans certains cadres intégrés */ }
@@ -57,19 +52,19 @@ export default function Atelier() {
   return (
     <main className={`at-ecran at-ecran-${ecran}`}>
       {ecran === 'intro' && <Introduction terminer={() => aller('choix')} />}
-      {ecran === 'choix' && <Choix suivis={suivis} revoir={() => aller('intro')} casId={casId} choisir={setCasId} terminer={meilleure >= SEUIL ? () => terminer(meilleure) : undefined} ouvrir={(m) => { setMode(m); setResultat(null); aller('atelier'); }} />}
+      {ecran === 'choix' && <Choix suivis={suivis} revoir={() => aller('intro')} terminer={meilleure >= SEUIL ? () => terminer(meilleure) : undefined} ouvrir={(id) => { setCasId(id); setResultat(null); aller('atelier'); }} />}
       {ecran === 'atelier' && (
         <Etabli
-          key={cle} cas={cas} mode={mode} suivi={suivi} modifier={(f) => modifier(cle, f)}
+          key={cas.id} cas={cas} suivi={suivi} modifier={(f) => modifier(cas.id, f)}
           retour={() => aller('choix')} voirExemples={() => setExemples(true)}
           corrige={(c) => { setResultat(c); aller('resultat'); }}
         />
       )}
       {ecran === 'fin' && <Fin note={noteFinale} retour={() => aller('choix')} />}
       {ecran === 'resultat' && resultat && (
-        <Resultat cas={cas} mode={mode} suivi={suivi} c={resultat} reprendre={() => aller('atelier')} autre={() => aller('choix')} terminer={() => terminer(Math.max(meilleure, resultat.total))} />
+        <Resultat cas={cas} suivi={suivi} c={resultat} reprendre={() => aller('atelier')} autre={() => aller('choix')} terminer={() => terminer(Math.max(meilleure, resultat.total))} />
       )}
-      {exemples && <Exemples dieses={ecran === 'atelier' && mode === 'intermediaire'} fermer={() => setExemples(false)} />}
+      {exemples && <Exemples fermer={() => setExemples(false)} />}
     </main>
   );
 }
@@ -131,22 +126,11 @@ function Fin({ note, retour }: { note: number; retour: () => void }) {
   );
 }
 
-function Choix({ suivis, revoir, casId, choisir, ouvrir, terminer }: {
-  suivis: Record<string, Suivi>; revoir: () => void;
-  casId: string; choisir: (id: string) => void; ouvrir: (m: Mode) => void;
+function Choix({ suivis, revoir, ouvrir, terminer }: {
+  suivis: Record<string, Suivi>; revoir: () => void; ouvrir: (id: string) => void;
   /** Présent dès qu'une situation est validée. */
   terminer?: () => void;
 }) {
-  const niveaux = useRef<HTMLElement>(null);
-  const choisi = CAS.find((c) => c.id === casId) ?? CAS[0];
-  const etat = (m: Mode) => {
-    const s = suivis[cleSuivi(casId, m)];
-    return s?.essais ? `${s.meilleur >= SEUIL ? 'Validé' : 'À reprendre'}, ${s.meilleur}/100` : null;
-  };
-  const selectionner = (id: string) => {
-    choisir(id);
-    if (window.innerWidth <= 760) niveaux.current?.scrollIntoView({ behavior: 'smooth' });
-  };
   return (
     <>
       <div className="at-ligne">
@@ -155,34 +139,20 @@ function Choix({ suivis, revoir, casId, choisir, ouvrir, terminer }: {
       </div>
       <div className="at-arches">
         {CAS.map((c, i) => {
-          const meilleur = Math.max(...(['debutant', 'intermediaire'] as const).map((m) => suivis[cleSuivi(c.id, m)]?.meilleur ?? 0));
+          const s = suivis[c.id];
+          const valide = (s?.meilleur ?? 0) >= SEUIL;
           return (
-            <button key={c.id} className="at-arche" aria-pressed={c.id === casId} onClick={() => selectionner(c.id)}>
+            <button key={c.id} className="at-arche" onClick={() => ouvrir(c.id)}>
               <span className="at-num">{i + 1}</span>
               <img src={c.image} alt="" />
               <em>{c.etiquette ? `${c.etiquette} : ${c.verbe.toLowerCase()}` : c.verbe}</em>
               <strong>{nb(c.titre)}</strong>
               <span className="at-arche-txt">{nb(c.resume)}</span>
-              <span className={meilleur >= SEUIL ? 'at-etat at-etat-ok' : 'at-etat'}>{meilleur >= SEUIL ? 'Validée' : c.id === casId ? 'Sélectionnée' : 'Choisir'}</span>
+              <span className={valide ? 'at-etat at-etat-ok' : 'at-etat'}>{s?.essais ? `${valide ? 'Validée' : 'À reprendre'}, ${s.meilleur}/100` : 'Commencer'}</span>
             </button>
           );
         })}
       </div>
-      <section ref={niveaux} className="at-niveaux" aria-label="Votre niveau">
-        <h2>Votre niveau pour « {nb(choisi.titre)} »</h2>
-        <div>
-          <button className="at-niveau" onClick={() => ouvrir('debutant')}>
-            <span className="at-mini-cases" aria-hidden>{CHAMPS.map((c, i) => <span key={c.id}><img src={lettre(i)} alt="" /><i /></span>)}</span>
-            <span><strong>Débutant</strong>Cinq cases, une par lettre de la méthode. {etat('debutant') && <b>{etat('debutant')}</b>}</span>
-            <span className="at-pastille">Commencer</span>
-          </button>
-          <button className="at-niveau at-niveau-2" onClick={() => ouvrir('intermediaire')}>
-            <span className="at-mini-chat" aria-hidden><i># Rôle</i><i># Tâche</i><i># ...</i></span>
-            <span><strong>Intermédiaire</strong>Une fenêtre de discussion, et vous placez les dièses. {etat('intermediaire') && <b>{etat('intermediaire')}</b>}</span>
-            <span className="at-pastille">Commencer</span>
-          </button>
-        </div>
-      </section>
       {terminer && <Terminer onClick={terminer} />}
     </>
   );
@@ -193,10 +163,9 @@ type ProprietesDemande = {
   voirExemples: () => void; attente: boolean; envoyer: () => void;
 };
 
-function Etabli({ mode, retour, corrige, ...p }: Omit<ProprietesDemande, 'attente' | 'envoyer'> & { mode: Mode; retour: () => void; corrige: (c: Correction) => void }) {
+function Etabli({ retour, corrige, ...p }: Omit<ProprietesDemande, 'attente' | 'envoyer'> & { retour: () => void; corrige: (c: Correction) => void }) {
   const { cas, suivi, modifier } = p;
   const [attente, setAttente] = useState(false);
-  const libre = mode === 'intermediaire';
 
   const envoyer = async () => {
     setAttente(true);
@@ -204,23 +173,22 @@ function Etabli({ mode, retour, corrige, ...p }: Omit<ProprietesDemande, 'attent
     try {
       const r = await fetch('/api/atelier/evaluate', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(libre ? { cas: cas.id, texte: suivi.texte } : { cas: cas.id, demande: suivi.demande }), signal: AbortSignal.timeout(26000),
+        body: JSON.stringify({ cas: cas.id, demande: suivi.demande }), signal: AbortSignal.timeout(26000),
       });
       if (!r.ok) throw new Error(String(r.status));
       c = await r.json();
     } catch {
-      c = libre ? corrigerLibre(cas, suivi.texte) : corriger(cas, suivi.demande); // sans réseau, la grille intégrée corrige dans le navigateur
+      c = corriger(cas, suivi.demande); // sans réseau, la grille intégrée corrige dans le navigateur
     }
     modifier((s) => ({ ...s, essais: s.essais + 1, meilleur: Math.max(s.meilleur, c.total) }));
     corrige(c);
   };
 
-  const Saisie = libre ? Discussion : Cases;
   return (
     <>
       <div className="at-ligne">
         <Titre>{cas.titre}</Titre>
-        <button className="at-lien" onClick={retour}>Changer de situation ou de niveau</button>
+        <button className="at-lien" onClick={retour}>Changer de situation</button>
       </div>
       <section className="at-brief" aria-label="Situation et objectif">
         <div className="at-brief-situation">
@@ -238,13 +206,13 @@ function Etabli({ mode, retour, corrige, ...p }: Omit<ProprietesDemande, 'attent
           <h2>Le dossier <small>personnes et données fictives</small></h2>
           <Dossier cas={cas} />
         </section>
-        <Saisie {...p} attente={attente} envoyer={envoyer} />
+        <Cases {...p} attente={attente} envoyer={envoyer} />
       </div>
     </>
   );
 }
 
-function BoutonMicro({ cible, nom, dictee }: { cible: Cible; nom: string; dictee: ReturnType<typeof useDictee> }) {
+function BoutonMicro({ cible, nom, dictee }: { cible: Champ; nom: string; dictee: ReturnType<typeof useDictee> }) {
   const ecoute = dictee.ecoute === cible;
   const occupe = !ecoute && Boolean(dictee.ecoute || dictee.transcrit);
   return (
@@ -255,7 +223,7 @@ function BoutonMicro({ cible, nom, dictee }: { cible: Cible; nom: string; dictee
   );
 }
 
-function EtatDictee({ cible, dictee }: { cible: Cible; dictee: ReturnType<typeof useDictee> }) {
+function EtatDictee({ cible, dictee }: { cible: Champ; dictee: ReturnType<typeof useDictee> }) {
   return (
     <p className="at-note-dictee" role="status">
       {dictee.ecoute === cible && 'Parlez, puis appuyez sur le carré orange.'}
@@ -265,13 +233,13 @@ function EtatDictee({ cible, dictee }: { cible: Cible; dictee: ReturnType<typeof
   );
 }
 
-/** Mode débutant : une case par lettre. */
+/** Une case par lettre. */
 function Cases({ cas, suivi, modifier, voirExemples, attente, envoyer }: ProprietesDemande) {
   const [indices, setIndices] = useState<Partial<Record<Champ, boolean>>>({});
   const d = suivi.demande;
   const ecrire = (champ: Champ, f: (v: string) => string) =>
     modifier((s) => ({ ...s, demande: { ...s.demande, [champ]: f(s.demande[champ]).slice(0, 1500) } }));
-  const dictee = useDictee((cible, t) => { if (cible !== 'libre') ecrire(cible, (v) => (v.trim() ? `${v.trim()} ${t}` : t)); });
+  const dictee = useDictee((cible, t) => ecrire(cible, (v) => (v.trim() ? `${v.trim()} ${t}` : t)));
   const remplis = CHAMPS.filter((c) => d[c.id].trim()).length;
 
   return (
@@ -311,74 +279,6 @@ function Cases({ cas, suivi, modifier, voirExemples, attente, envoyer }: Proprie
   );
 }
 
-/** Mode intermédiaire : une fenêtre de discussion, l'apprenant sépare lui-même ses rubriques avec des dièses. */
-function Discussion({ cas, suivi, modifier, voirExemples, attente, envoyer }: ProprietesDemande) {
-  const zone = useRef<HTMLTextAreaElement>(null);
-  const [indice, setIndice] = useState(false);
-  const [entree, setEntree] = useState(false);
-  const texte = suivi.texte;
-  const ecrire = (f: (v: string) => string) => modifier((s) => ({ ...s, texte: f(s.texte).slice(0, 7000) }));
-  // « dièse rôle » dicté devient une vraie rubrique.
-  const dictee = useDictee((_, t) => ecrire((v) => {
-    const mis = t.replace(/[,. ]*\bdi[eè]se\s+(r[oô]le|t[aâ]che|contexte|format|contraintes?)[,.: ]*/gi, (_m, nom: string) => `\n# ${nom[0].toUpperCase()}${nom.slice(1).toLowerCase()}\n`);
-    return v.trim() ? `${v.trimEnd()}${mis.startsWith('\n') ? '\n' : ' '}${mis}` : mis.trimStart();
-  }));
-  const { sections } = decouper(texte);
-  const occupe = Boolean(dictee.ecoute || dictee.transcrit);
-
-  const poserDiese = () => {
-    const z = zone.current;
-    if (!z) return;
-    const debut = z.selectionStart;
-    const avant = texte.slice(0, debut);
-    const ajout = `${!avant ? '' : avant.endsWith('\n\n') ? '' : avant.endsWith('\n') ? '\n' : '\n\n'}# `;
-    const fin = z.selectionEnd;
-    flushSync(() => ecrire(() => avant + ajout + texte.slice(fin))); // le curseur doit être en place avant la frappe suivante
-    z.focus();
-    z.setSelectionRange(debut + ajout.length, debut + ajout.length);
-  };
-
-  return (
-    <section className="at-chat" aria-label="Votre demande">
-      <div className="at-chat-tete">
-        <h2>Nouvelle discussion</h2>
-        <button className="at-lien" onClick={voirExemples}>Exemples de prompt</button>
-      </div>
-      <div className="at-chat-fil">
-        <p className="at-chat-ia">{nb("Bonjour, que puis-je faire pour vous ?")}</p>
-        <p className="at-chat-aide">{nb("Écrivez votre demande d'un seul bloc. Ouvrez chaque rubrique par un dièse et son nom, seuls sur leur ligne. À vous de retrouver les cinq.")}</p>
-        <button className="at-indice" aria-expanded={indice} onClick={() => setIndice(!indice)}>Coup de pouce</button>
-        {indice && <ul className="at-indice-txt">{CHAMPS.filter((c) => !sections.includes(c.id)).map((c) => <li key={c.id}><b># {c.nom}</b> {nb(cas.indices[c.id])}</li>)}{sections.length === 5 && <li>{nb('Vos cinq rubriques sont là. Relisez le dossier une dernière fois avant d\'envoyer.')}</li>}</ul>}
-      </div>
-      <div className={dictee.ecoute ? 'at-compose at-saisie-on' : 'at-compose'}>
-        <label className="at-lu" htmlFor="f-libre">Votre demande</label>
-        <textarea
-          id="f-libre" ref={zone} rows={9} maxLength={7000} value={texte} placeholder={dictee.ecoute ? 'Je vous écoute...' : 'Écrivez votre demande ici'}
-          onChange={(e) => { const v = e.target.value; ecrire(() => v); }}
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || !window.matchMedia('(pointer: fine)').matches) return;
-            e.preventDefault();
-            setEntree(true);
-          }}
-        />
-        <div className="at-compose-bas">
-          <button className="at-diese" onClick={poserDiese} aria-label="Placer un dièse" title="Placer un dièse">#</button>
-          <span className="at-temoins" role="status" aria-label={`${sections.length} rubriques sur 5 repérées`}>
-            {CHAMPS.map((c, i) => <img key={c.id} src={lettre(i)} alt="" className={sections.includes(c.id) ? 'at-vu' : undefined} />)}
-            <span>{sections.length} sur 5</span>
-          </span>
-          <BoutonMicro cible="libre" nom="votre demande" dictee={dictee} />
-          <button className="at-envoyer" disabled={attente || !texte.trim() || occupe} onClick={envoyer} aria-label="Envoyer ma demande" title="Envoyer"><Fleche /></button>
-        </div>
-      </div>
-      <EtatDictee cible="libre" dictee={dictee} />
-      <p className="at-chat-note" role="status">
-        {attente ? 'Correction en cours...' : entree ? <>{nb("Dans une vraie discussion, Entrée envoie tout de suite la demande. Pour aller à la ligne : ")}<kbd>Maj</kbd> + <kbd>Entrée</kbd>. Pour envoyer ici, utilisez la flèche.</> : <span className="at-clavier"><kbd>Maj</kbd> + <kbd>Entrée</kbd> pour aller à la ligne.</span>}
-      </p>
-    </section>
-  );
-}
-
 /** Retour de secours, quand l'IA n'a pas répondu : le point fort, puis le progrès le plus utile. */
 function synthese(c: Correction) {
   const tri = [...CHAMPS].sort((a, b) => c.champs[b.id].note - c.champs[a.id].note);
@@ -389,16 +289,15 @@ function synthese(c: Correction) {
   return `Votre point fort : la partie « ${fort.nom} ». Le progrès le plus utile se trouve dans la partie « ${faible.nom} ».`;
 }
 
-function Resultat({ cas, mode, suivi, c, reprendre, autre, terminer }: { cas: Cas; mode: Mode; suivi: Suivi; c: Correction; reprendre: () => void; autre: () => void; terminer: () => void }) {
+function Resultat({ cas, suivi, c, reprendre, autre, terminer }: { cas: Cas; suivi: Suivi; c: Correction; reprendre: () => void; autre: () => void; terminer: () => void }) {
   const [monte, setMonte] = useState(false);
   const [modele, setModele] = useState(false);
   const [copie, setCopie] = useState('');
-  const libre = mode === 'intermediaire';
   useEffect(() => { const t = setTimeout(() => setMonte(true), 60); return () => clearTimeout(t); }, []);
   const piece = (id?: string) => cas.pieces.find((p) => p.id === id)?.titre;
   const debloque = c.valide || suivi.essais >= 2;
   const copier = async () => {
-    try { await navigator.clipboard.writeText(libre ? suivi.texte : assembler(suivi.demande)); setCopie('Copiée. Collez-la dans votre IA.'); }
+    try { await navigator.clipboard.writeText(assembler(suivi.demande)); setCopie('Copiée. Collez-la dans votre IA.'); }
     catch { setCopie('La copie est bloquée ici. Sélectionnez le texte à la main.'); }
   };
 
@@ -442,7 +341,6 @@ function Resultat({ cas, mode, suivi, c, reprendre, autre, terminer }: { cas: Ca
         </div>
       ))}
       <Bandeau mot={c.avis ? "L'AVIS DE L'IA" : 'VOTRE RETOUR'}>{c.avis ?? synthese(c)}</Bandeau>
-      {c.dieses && <Bandeau mot="# VOS DIÈSES">{`${c.dieses} Ce point ne change pas votre note.`}</Bandeau>}
 
       <ul className="at-retours">
         {CHAMPS.map((ch, i) => {
@@ -452,7 +350,7 @@ function Resultat({ cas, mode, suivi, c, reprendre, autre, terminer }: { cas: Ca
               <img src={lettre(i)} alt="" />
               <div>
                 <h2>{ch.nom} <small>{n.note}/20</small></h2>
-                {n.note === 0 && <p>{libre ? nb('Je ne trouve rien pour cette lettre. ') : 'La case est vide. '}{nb(cas.indices[ch.id])}</p>}
+                {n.note === 0 && <p>La case est vide. {nb(cas.indices[ch.id])}</p>}
                 {n.note > 0 && n.retour ? <p>{nb(n.retour)}</p> : n.bravo.length > 0 && <p className="at-bien">{nb(n.bravo.join(' '))}</p>}
                 {n.conseil && <p className="at-conseil">{nb(n.conseil)}</p>}
                 {n.note > 0 && n.manque.length > 0 && !n.plafond && (
@@ -477,18 +375,18 @@ function Resultat({ cas, mode, suivi, c, reprendre, autre, terminer }: { cas: Ca
         {c.valide ? <button className="at-lien" onClick={reprendre}>Revoir ma demande</button> : <button className="at-lien" onClick={autre}>Changer de situation</button>}
       </div>
       <p className="at-copie" role="status">{copie}</p>
-      {modele && <section className="at-modele"><h2>Une demande possible</h2><p>{nb("Ce n'est pas la seule bonne réponse. Comparez surtout ce qu'elle garde, et ce qu'elle laisse de côté.")}</p><Rtcfc d={cas.solution} dieses={libre} /></section>}
+      {modele && <section className="at-modele"><h2>Une demande possible</h2><p>{nb("Ce n'est pas la seule bonne réponse. Comparez surtout ce qu'elle garde, et ce qu'elle laisse de côté.")}</p><Rtcfc d={cas.solution} /></section>}
       {debloque && cas.sources && <p className="at-methode">Repères médicaux : {cas.sources.map((x, i) => <span key={x.url}>{i > 0 && ' ; '}<a href={x.url} target="_blank" rel="noreferrer">{x.nom}</a></span>)}.</p>}
       {!c.avis && <p className="at-methode">{nb("Correction automatique : elle cherche dans votre texte les informations attendues. Une formulation très inhabituelle peut lui échapper.")}</p>}
     </>
   );
 }
 
-function Rtcfc({ d, dieses }: { d: Demande; dieses?: boolean }) {
-  return <dl className="at-rtcfc">{CHAMPS.map((c, i) => <div key={c.id}><dt><img src={lettre(i)} alt="" />{dieses && <i>#</i>}{c.nom}</dt><dd>{nb(d[c.id])}</dd></div>)}</dl>;
+function Rtcfc({ d }: { d: Demande }) {
+  return <dl className="at-rtcfc">{CHAMPS.map((c, i) => <div key={c.id}><dt><img src={lettre(i)} alt="" />{c.nom}</dt><dd>{nb(d[c.id])}</dd></div>)}</dl>;
 }
 
-function Exemples({ fermer, dieses }: { fermer: () => void; dieses: boolean }) {
+function Exemples({ fermer }: { fermer: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [n, setN] = useState(0);
   useEffect(() => { ref.current?.showModal(); }, []);
@@ -502,7 +400,7 @@ function Exemples({ fermer, dieses }: { fermer: () => void; dieses: boolean }) {
           {EXEMPLES.map((x, i) => <button key={x.titre} aria-pressed={i === n} onClick={() => setN(i)}>{x.titre}</button>)}
         </div>
         <p className="at-faible"><b>Au lieu de</b>{nb(e.faible)}</p>
-        <div className="at-fort"><b>Demandez plutôt</b><Rtcfc d={e.fort} dieses={dieses} /></div>
+        <div className="at-fort"><b>Demandez plutôt</b><Rtcfc d={e.fort} /></div>
         <Bandeau mot="POURQUOI">{e.pourquoi}</Bandeau>
       </div>
     </dialog>
@@ -510,5 +408,4 @@ function Exemples({ fermer, dieses }: { fermer: () => void; dieses: boolean }) {
 }
 
 const Micro = () => <svg viewBox="0 0 24 24" aria-hidden><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7" /></svg>;
-const Fleche = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M12 20V5M5.5 11.5 12 5l6.5 6.5" /></svg>;
 const Carre = () => <svg viewBox="0 0 24 24" aria-hidden><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" /></svg>;

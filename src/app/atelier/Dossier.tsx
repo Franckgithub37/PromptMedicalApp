@@ -48,7 +48,7 @@ function Corps({ p }: { p: Piece }) {
 export function Dossier({ cas }: { cas: Cas }) {
   return (
     <div className="at-pieces">
-      {[[0, 2], [1, 3]].map((colonne) => (
+      {[[0, 2], [1]].map((colonne) => (
         <div key={colonne[0]}>{colonne.map((n) => cas.pieces[n]).map((p) => (
         <article key={p.id} id={p.id} className={`at-piece at-${p.type}`} aria-label={p.titre}>
           <img className="at-piece-ic" src={`/atelier/img/${ICONES[p.type]}.webp`} alt="" />
